@@ -63,6 +63,43 @@ std::uint16_t normalAlong(std::uint32_t axis, std::uint32_t variation)
     return static_cast<std::uint16_t>(x | (y << 8));
 }
 
+// The log of `ray` tells the same story as its work counters, and it ends with the hit that the
+// ray found.
+void checkLogAgreesWithWork(const tracing::RayLog& log, std::uint32_t ray, const std::vector<core::RayWork>& work,
+                            const std::vector<core::Hit>& hits)
+{
+    REQUIRE(log.ray == ray);
+    CHECK(log.lostSteps == 0);
+    REQUIRE_FALSE(log.steps.empty());
+
+    const core::RayWork fromLog = tracing::countWork(log);
+    std::uint32_t lastCloserHit = core::kNoHit;
+    float lastCloserT = 0.0f;
+    for (const core::RayLogEntry& step : log.steps) {
+        if (step.kind == THESIS_LOG_CLOSER_HIT) {
+            lastCloserHit = step.a;
+            lastCloserT = step.t;
+        }
+    }
+    CHECK(fromLog.structureSteps == work[ray].structureSteps);
+    CHECK(fromLog.primitiveTests == work[ray].primitiveTests);
+    CHECK(fromLog.mipmapCells == work[ray].mipmapCells);
+    CHECK(fromLog.mipmapSkips == work[ray].mipmapSkips);
+    CHECK(fromLog.skippedLevels == work[ray].skippedLevels);
+    CHECK(fromLog.cells == work[ray].cells);
+    CHECK(fromLog.runs == work[ray].runs);
+
+    // The last step is the result, and it is the hit of the hit list.
+    const core::RayLogEntry& result = log.steps.back();
+    CHECK(result.kind == std::uint32_t{THESIS_LOG_RESULT});
+    CHECK(result.a == hits[ray].primitive);
+    CHECK(result.t == hits[ray].t);
+    if (hits[ray].primitive != core::kNoHit) {
+        CHECK(lastCloserHit == hits[ray].primitive);
+        CHECK(lastCloserT == hits[ray].t);
+    }
+}
+
 struct NamedModel {
     std::string name;
     voxel::VoxelModel model;
@@ -456,38 +493,57 @@ TEST_CASE("the ray log of a ray agrees with its work counters and its hit", "[gp
             for (const std::uint32_t ray : {batch.width * (batch.height / 2) + batch.width / 2, mostCells, 0u}) {
                 INFO(encodingName << ", tracer " << set.names[t] << ", ray " << ray);
                 hits = tests::traceRaysCounting(context, *set.tracers[t], batch, work, ray, &log);
-                REQUIRE(log.ray == ray);
-                CHECK(log.lostSteps == 0);
-                REQUIRE_FALSE(log.steps.empty());
-
-                const core::RayWork fromLog = tracing::countWork(log);
-                std::uint32_t lastCloserHit = core::kNoHit;
-                float lastCloserT = 0.0f;
-                for (const core::RayLogEntry& step : log.steps) {
-                    if (step.kind == THESIS_LOG_CLOSER_HIT) {
-                        lastCloserHit = step.a;
-                        lastCloserT = step.t;
-                    }
-                }
-                CHECK(fromLog.structureSteps == work[ray].structureSteps);
-                CHECK(fromLog.primitiveTests == work[ray].primitiveTests);
-                CHECK(fromLog.mipmapCells == work[ray].mipmapCells);
-                CHECK(fromLog.mipmapSkips == work[ray].mipmapSkips);
-                CHECK(fromLog.skippedLevels == work[ray].skippedLevels);
-                CHECK(fromLog.cells == work[ray].cells);
-                CHECK(fromLog.runs == work[ray].runs);
-
-                // The last step is the result, and it is the hit of the hit list.
-                const core::RayLogEntry& result = log.steps.back();
-                CHECK(result.kind == std::uint32_t{THESIS_LOG_RESULT});
-                CHECK(result.a == hits[ray].primitive);
-                CHECK(result.t == hits[ray].t);
-                if (hits[ray].primitive != core::kNoHit) {
-                    CHECK(lastCloserHit == hits[ray].primitive);
-                    CHECK(lastCloserT == hits[ray].t);
-                }
+                checkLogAgreesWithWork(log, ray, work, hits);
             }
         }
+    }
+    CHECK(gpu::validationMessageCount() == validationBefore);
+}
+
+// A ray tracing pipeline runs one ray in several shaders, and the GPU may run them on different
+// multiprocessors (more so with shader execution reordering). The count and the log pass from one
+// shader to the next through GPU memory, so each shader must see what the one before it wrote.
+// On a small frame the shaders of one ray tend to stay on one multiprocessor, so this needs a
+// frame that fills the GPU and a scene with many bricks.
+TEST_CASE("the ray log stays whole when the shaders of one ray run across the whole GPU", "[gpu][brick][work]")
+{
+    const gpu::Context context(tests::testContextOptions("Thesis large ray log test"));
+    const std::uint64_t validationBefore = gpu::validationMessageCount();
+    const encoding::EncodingRegistry encodings = makeEncodings();
+    const workloads::CameraRays cameraRays(context, THESIS_DEFAULT_SHADER_DIR);
+    const tracing::RayBatch batch = tracing::RayBatch::create(context, 1920, 1080);
+
+    const voxel::VoxelModel model = voxel::voxelize(mesh::makeSphere({0.0f, 0.0f, 0.0f}, 1.0f, 96),
+                                                    {256, 8, voxel::VoxelizationRule::Conservative});
+    const core::Scene scene = encodings.create(encodings.defaultName())->encode(model).scene;
+    const tracing::GpuScene gpuScene = tracing::GpuScene::upload(context, scene);
+    const tests::HitFindingTracers set = tests::makeHitFindingTracers(context, gpuScene);
+    const core::CameraFrame camera = tests::cameraFrame(scene.bounds, {35.0f, 30.0f, 0.7f}, 16.0f / 9.0f);
+    (void)tests::generateRays(context, cameraRays, camera, batch);
+
+    // Rays on a grid over the middle of the image, where most of them hit the sphere.
+    constexpr std::uint32_t kGrid = 5;
+    std::vector<std::uint32_t> rays;
+    for (std::uint32_t y = 0; y < kGrid; ++y) {
+        for (std::uint32_t x = 0; x < kGrid; ++x) {
+            const std::uint32_t px = batch.width / 4 + x * (batch.width / 2) / (kGrid - 1);
+            const std::uint32_t py = batch.height / 4 + y * (batch.height / 2) / (kGrid - 1);
+            rays.push_back(std::min(py, batch.height - 1) * batch.width + std::min(px, batch.width - 1));
+        }
+    }
+
+    for (std::size_t t = 0; t < set.tracers.size(); ++t) {
+        std::uint32_t hitting = 0;
+        for (const std::uint32_t ray : rays) {
+            INFO("tracer " << set.names[t] << ", ray " << ray);
+            std::vector<core::RayWork> work;
+            tracing::RayLog log;
+            const std::vector<core::Hit> hits =
+                tests::traceRaysCounting(context, *set.tracers[t], batch, work, ray, &log);
+            checkLogAgreesWithWork(log, ray, work, hits);
+            hitting += hits[ray].primitive != core::kNoHit ? 1 : 0;
+        }
+        CHECK(hitting > rays.size() / 2);
     }
     CHECK(gpu::validationMessageCount() == validationBefore);
 }

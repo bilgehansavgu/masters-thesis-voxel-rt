@@ -14,12 +14,19 @@ import types;
 
 #ifdef THESIS_COUNT_WORK
 
+// WHY globallycoherent: a ray tracing pipeline runs one ray in several shaders, and the count and
+// the log pass from one to the next through these buffers (store, then resume). The GPU may run
+// the next shader on another multiprocessor (shader execution reordering moves rays on purpose).
+// Without coherent access that shader may read an old copy from its own cache: the count starts
+// again from an old value and the log overwrites its own steps. Coherent access reads and writes
+// past the multiprocessor's cache. Only the counting variant has these buffers, so timed shaders
+// are unchanged. TestBrickTracing ("the ray log stays whole ...") fails without it.
 [[vk::binding(THESIS_BINDING_RAY_WORK, 0)]]
-RWStructuredBuffer<RayWork> gRayWork;
+globallycoherent RWStructuredBuffer<RayWork> gRayWork;
 
 // Entry 0: the header. Entries 1 .. THESIS_RAY_LOG_CAPACITY: the steps of the chosen ray.
 [[vk::binding(THESIS_BINDING_RAY_LOG, 0)]]
-RWStructuredBuffer<RayLogEntry> gRayLog;
+globallycoherent RWStructuredBuffer<RayLogEntry> gRayLog;
 
 public struct WorkCounter
 {

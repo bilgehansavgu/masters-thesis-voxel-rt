@@ -1,8 +1,10 @@
 thesis_add_library(tracing
     SOURCES
         BoxBvh.cpp
+        CutPlane.cpp
         GpuScene.cpp
         GridFrame.cpp
+        GridFrameCut.cpp
         HiddenStructureDiagram.cpp
         RayBatch.cpp
         RayLog.cpp

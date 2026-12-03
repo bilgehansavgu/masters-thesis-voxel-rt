@@ -28,11 +28,13 @@ struct Bounds {
 };
 
 // Extra data a primitive kind's shader reads besides the bounds, e.g. encoded voxel bricks.
-// `binding` is the shader binding the kind's primitive.slang declares for it.
+// `binding` is the shader binding the kind's primitive.slang declares for it. `description`
+// explains the buffer's contents for hover tooltips in the window.
 struct PrimitiveData {
     std::uint32_t binding = 0;
     std::string name;
     std::vector<std::byte> bytes;
+    std::string description;
 };
 
 // A regular grid of equal cubes: cell (x, y, z) is the cube from origin + cellSize * (x, y, z)

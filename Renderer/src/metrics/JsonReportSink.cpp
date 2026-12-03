@@ -37,6 +37,11 @@ void JsonReportSink::endRun(const nlohmann::json& summary)
         throw std::runtime_error("Cannot write results file '" + path_.string() + "'");
     }
     file << report_.dump(2) << '\n';
+    // Checked again after the write: a full disk leaves a cut-off file behind.
+    file.close();
+    if (!file) {
+        throw std::runtime_error("Writing results file '" + path_.string() + "' failed");
+    }
 }
 
 } // namespace thesis::metrics

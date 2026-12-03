@@ -37,6 +37,7 @@ struct WindowState {
     std::filesystem::path model; // empty: the box field
     std::string encoding;        // empty: the box field
     std::uint32_t brickSize = 0; // 0: the box field
+    std::uint32_t leafSize = 0;  // 0: one primitive per brick (encoding::EncodeOptions::leafSize)
     std::string tracer;
     std::uint32_t rayOrder = 0; // THESIS_RAY_ORDER_*
     core::OrbitCamera camera;

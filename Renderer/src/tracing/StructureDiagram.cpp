@@ -2,6 +2,8 @@
 
 #include "thesis/shared/RayLog.h"
 
+#include <stdexcept>
+
 namespace thesis::tracing {
 
 std::pair<std::uint32_t, std::size_t> nextStructureEvent(std::span<const core::RayLogEntry> steps, std::size_t i)
@@ -13,6 +15,19 @@ std::pair<std::uint32_t, std::size_t> nextStructureEvent(std::span<const core::R
             return {kind, j};
     }
     return {std::uint32_t(THESIS_LOG_RESULT), steps.size()};
+}
+
+PrimitiveWords primitiveWords(PrimitiveShape shape)
+{
+    switch (shape) {
+    case PrimitiveShape::Box:
+        return {"box", "boxes"};
+    case PrimitiveShape::Brick:
+        return {"brick", "bricks"};
+    case PrimitiveShape::Leaf:
+        return {"leaf box", "leaf boxes"};
+    }
+    throw std::logic_error("primitiveWords: unknown primitive shape");
 }
 
 } // namespace thesis::tracing

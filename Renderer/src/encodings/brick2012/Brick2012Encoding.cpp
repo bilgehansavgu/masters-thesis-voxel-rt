@@ -23,6 +23,7 @@
 #include <bit>
 #include <cstring>
 #include <execution>
+#include <format>
 #include <memory>
 #include <numeric>
 #include <stdexcept>
@@ -58,6 +59,7 @@ struct EncodedBrick {
     std::vector<std::uint16_t> indirection;
     std::vector<std::uint16_t> attributes; // split layout only
     std::vector<std::uint16_t> mipmap;     // encodings with mipmap only
+    std::vector<core::Aabb> leaves;        // one primitive each (encoding::EncodeOptions::leafSize)
     ColumnStatistics statistics;
     const char* error = nullptr; // set instead of throwing: this runs inside a parallel loop
 };
@@ -197,6 +199,39 @@ core::Aabb boundsOf(const ColumnBrick& columns, const glm::uvec3& coordinate, co
                       grid.origin + grid.voxelSize * glm::vec3(first + hi + 1u)};
 }
 
+// The leaves of a brick: for each cube of leafSize^3 voxels that holds a filled voxel, the box
+// around its filled voxels, in world space. The cubes go in the order x + k * (y + k * z), with
+// k = N / leafSize cubes along each side.
+std::vector<core::Aabb> leavesOf(const voxel::VoxelBrick& brick, std::uint32_t n, std::uint32_t leafSize,
+                                 const voxel::VoxelGrid& grid)
+{
+    const std::uint32_t k = n / leafSize;
+    std::vector<glm::uvec3> lo(static_cast<std::size_t>(k) * k * k, glm::uvec3(n));
+    std::vector<glm::uvec3> hi(lo.size(), glm::uvec3(0));
+    std::vector<bool> filled(lo.size(), false);
+    for (std::size_t word = 0; word < brick.occupancy.size(); ++word) {
+        for (std::uint64_t bits = brick.occupancy[word]; bits != 0; bits &= bits - 1) {
+            // Bit x + N * (y + N * z) is voxel (x, y, z) of the brick (VoxelModel.h).
+            const auto index = static_cast<std::uint32_t>(word * 64 + std::countr_zero(bits));
+            const glm::uvec3 voxel(index % n, (index / n) % n, index / (n * n));
+            const glm::uvec3 cube = voxel / leafSize;
+            const std::size_t leaf = cube.x + k * (cube.y + k * cube.z);
+            lo[leaf] = glm::min(lo[leaf], voxel);
+            hi[leaf] = glm::max(hi[leaf], voxel);
+            filled[leaf] = true;
+        }
+    }
+    const glm::uvec3 first = brick.coordinate * n;
+    std::vector<core::Aabb> leaves;
+    for (std::size_t leaf = 0; leaf < lo.size(); ++leaf) {
+        if (filled[leaf]) {
+            leaves.push_back(core::Aabb{grid.origin + grid.voxelSize * glm::vec3(first + lo[leaf]),
+                                        grid.origin + grid.voxelSize * glm::vec3(first + hi[leaf] + 1u)});
+        }
+    }
+    return leaves;
+}
+
 std::vector<std::byte> toBytes(const void* data, std::size_t bytes)
 {
     // Padded to whole 32-bit words (a shader reads 32-bit words), and never empty.
@@ -241,7 +276,10 @@ public:
         return mipmap_ ? "brick2012_split_mip" : "brick2012_split";
     }
 
-    encoding::EncodedModel encode(const voxel::VoxelModel& model) const override
+    bool splitsLeaves() const override { return true; }
+
+protected:
+    encoding::EncodedModel encodeModel(const voxel::VoxelModel& model, std::uint32_t leafSize) const override
     {
         model.validate();
         const std::uint32_t n = model.grid.brickSize;
@@ -262,6 +300,8 @@ public:
             const ColumnBrick columns = toColumns(brick, n, out.axis);
             out.statistics.add(columns);
             out.bounds = boundsOf(columns, brick.coordinate, model.grid);
+            // A leaf of the brick size is the brick, with the box of the brick.
+            out.leaves = leafSize == n ? std::vector<core::Aabb>{out.bounds} : leavesOf(brick, n, leafSize, model.grid);
             if (layout_ == Layout::Inline) {
                 encodeInline(columns, out);
             } else {
@@ -311,15 +351,25 @@ public:
         scene.primitiveGrid =
             core::RegularGrid{model.grid.origin, model.grid.voxelSize * static_cast<float>(n), bricksPerAxis};
         scene.primitiveBounds.reserve(encoded.size());
+        std::size_t leafCount = 0;
         for (std::size_t i = 0; i < encoded.size(); ++i) {
             const EncodedBrick& brick = encoded[i];
             const glm::uvec3& at = model.bricks[i].coordinate;
             const auto cellBase = static_cast<std::uint32_t>(cellsPerBrick * i);
-            result.bricks.push_back({at, static_cast<int>(brick.axis)});
-            table.push_back({at.x | (at.y << THESIS_BRICK_COORDINATE_BITS) |
-                                 (at.z << (2 * THESIS_BRICK_COORDINATE_BITS)) | (brick.axis << THESIS_BRICK_AXIS_SHIFT),
-                             cellBase, static_cast<std::uint32_t>(indirection.size()),
-                             static_cast<std::uint32_t>(attributes.size())});
+            // One primitive per leaf: each leaf has its own box and a copy of the record of its
+            // brick, so the brick test finds the brick's data from the primitive alone.
+            const BrickRecord record{at.x | (at.y << THESIS_BRICK_COORDINATE_BITS) |
+                                         (at.z << (2 * THESIS_BRICK_COORDINATE_BITS)) |
+                                         (brick.axis << THESIS_BRICK_AXIS_SHIFT),
+                                     cellBase, static_cast<std::uint32_t>(indirection.size()),
+                                     static_cast<std::uint32_t>(attributes.size())};
+            for (const core::Aabb& leaf : brick.leaves) {
+                result.bricks.push_back({at, static_cast<int>(brick.axis)});
+                table.push_back(record);
+                scene.primitiveBounds.push_back(leaf);
+                scene.bounds.extend(leaf);
+            }
+            leafCount += brick.leaves.size();
 
             std::byte* target = cells.data() + static_cast<std::size_t>(cellBase) * cellBytes;
             if (layout_ == Layout::Inline) {
@@ -333,9 +383,6 @@ public:
             indirection.insert(indirection.end(), brick.indirection.begin(), brick.indirection.end());
             attributes.insert(attributes.end(), brick.attributes.begin(), brick.attributes.end());
             mipmap.insert(mipmap.end(), brick.mipmap.begin(), brick.mipmap.end());
-
-            scene.primitiveBounds.push_back(brick.bounds);
-            scene.bounds.extend(brick.bounds);
             statistics.add(brick.statistics);
         }
 
@@ -347,29 +394,65 @@ public:
                                       static_cast<std::uint32_t>(layout_),
                                       mipmap_ ? mipmapLevelsOf(n) : 0u,
                                       0};
-        scene.primitiveData.push_back({THESIS_BINDING_BRICK_HEADER, "header", toBytes(&header, sizeof(header))});
+        const std::uint64_t totalCells = statistics.emptyCells + statistics.heightCells + statistics.pointerCells;
+        std::string cellsDescription =
+            layout_ == Layout::Inline
+                ? "The 2D N x N column grid of every brick (4 B/cell: 32-bit inline words).\n"
+                  "Allocates all N x N columns per brick, empty columns included."
+                : "The 2D N x N column grid of every brick (2 B/cell: 16-bit split words, half the width of inline).\n"
+                  "Allocates all N x N columns per brick, empty columns included.";
+        if (totalCells > 0) {
+            const double denom = static_cast<double>(totalCells);
+            cellsDescription += std::format("\nThis scene: {:.1f}% empty, {:.1f}% single-voxel, {:.1f}% multi-voxel.",
+                                            100.0 * static_cast<double>(statistics.emptyCells) / denom,
+                                            100.0 * static_cast<double>(statistics.heightCells) / denom,
+                                            100.0 * static_cast<double>(statistics.pointerCells) / denom);
+        }
+
         scene.primitiveData.push_back(
-            {THESIS_BINDING_BRICK_TABLE, "brick table", toBytes(table.data(), table.size() * sizeof(BrickRecord))});
-        scene.primitiveData.push_back({THESIS_BINDING_BRICK_CELLS, "cells", std::move(cells)});
-        scene.primitiveData.push_back({THESIS_BINDING_BRICK_INDIRECTION, "indirection",
-                                       toBytes(indirection.data(), indirection.size() * sizeof(std::uint16_t))});
+            {THESIS_BINDING_BRICK_HEADER, "header", toBytes(&header, sizeof(header)),
+             "Model-wide constants (48 B): world origin, voxel size, grid dimensions, brick size N, "
+             "brick count, layout flag, and mipmap levels."});
+        scene.primitiveData.push_back(
+            {THESIS_BINDING_BRICK_TABLE, "brick table", toBytes(table.data(), table.size() * sizeof(BrickRecord)),
+             "Directory of one 16 B record per primitive: brick grid coordinate, primary axis (X/Y/Z), "
+             "and start offsets into the cell, indirection, and attribute buffers. A brick cut into "
+             "leaves has one copy of its record per leaf."});
+        scene.primitiveData.push_back(
+            {THESIS_BINDING_BRICK_CELLS, "cells", std::move(cells), std::move(cellsDescription)});
+        scene.primitiveData.push_back(
+            {THESIS_BINDING_BRICK_INDIRECTION, "indirection",
+             toBytes(indirection.data(), indirection.size() * sizeof(std::uint16_t)),
+             layout_ == Layout::Inline
+                 ? "Extra data for columns with 2+ voxels: 16-bit RLE runs (start height + length) "
+                   "followed directly by the 16-bit octahedral normals of those voxels."
+                 : "First N 16-bit row counts per brick (single-voxel cells before each row), then per "
+                   "multi-voxel column: its first normal index followed by its 16-bit RLE runs (start + length)."});
         if (layout_ == Layout::Split) {
             scene.primitiveData.push_back({THESIS_BINDING_BRICK_ATTRIBUTES, "attributes",
-                                           toBytes(attributes.data(), attributes.size() * sizeof(std::uint16_t))});
+                                           toBytes(attributes.data(), attributes.size() * sizeof(std::uint16_t)),
+                                           "Packed 16-bit octahedral normals (2 B instead of 12 B for three floats) - "
+                                           "one per filled voxel, zero bytes spent on empty space."});
         }
         if (mipmap_) {
             scene.primitiveData.push_back(
-                {THESIS_BINDING_BRICK_MIPMAP, "mipmap", toBytes(mipmap.data(), mipmap.size() * sizeof(std::uint16_t))});
+                {THESIS_BINDING_BRICK_MIPMAP, "mipmap", toBytes(mipmap.data(), mipmap.size() * sizeof(std::uint16_t)),
+                 std::format("2D height pyramid of 16-bit [lowest, highest] filled voxel heights "
+                             "((N^2 - 4)/3 words = {} B per {}^3 brick) used to skip empty column squares.",
+                             2u * THESIS_MIP_CELLS_OF_BRICK(n), n)});
         }
 
         result.statistics = statistics.toJson();
         result.statistics["encoding"] = name();
         result.statistics["brick_size"] = n;
+        result.statistics["leaf_size"] = leafSize;
+        result.statistics["leaves"] = leafCount;
         result.statistics["mipmap_levels"] = header.mipmapLevels;
         result.statistics["memory"] = encoding::memoryReport(scene).toJson(statistics.voxels);
         return result;
     }
 
+public:
     voxel::VoxelModel decode(const core::Scene& scene) const override
     {
         const std::vector<std::byte>& headerBytes = bufferAt(scene, THESIS_BINDING_BRICK_HEADER);
@@ -387,6 +470,20 @@ public:
         }
         const std::uint32_t n = header.brickSize;
 
+        // One record per primitive. The leaves of one brick follow each other and copy the record
+        // of their brick, so a brick is where the cell base changes.
+        std::vector<std::size_t> firstRecords;
+        const std::size_t records = table.size() / sizeof(BrickRecord);
+        for (std::size_t i = 0; i < records; ++i) {
+            if (i == 0 || valueAt<BrickRecord>(table, i).cellBase != valueAt<BrickRecord>(table, i - 1).cellBase) {
+                firstRecords.push_back(i);
+            }
+        }
+        if (firstRecords.size() != header.brickCount) {
+            throw std::runtime_error(std::format("{}: scene '{}' has records of {} bricks, its header {}", name(),
+                                                 scene.name, firstRecords.size(), header.brickCount));
+        }
+
         voxel::VoxelModel model;
         model.name = scene.name;
         model.grid = {header.origin, header.voxelSize, header.gridSize, n};
@@ -396,7 +493,7 @@ public:
         std::iota(order.begin(), order.end(), std::size_t{0});
         std::for_each(std::execution::par, order.begin(), order.end(), [&](std::size_t i) {
             try {
-                const auto record = valueAt<BrickRecord>(table, i);
+                const auto record = valueAt<BrickRecord>(table, firstRecords[i]);
                 const glm::uvec3 coordinate(
                     record.position & THESIS_BRICK_COORDINATE_MASK,
                     (record.position >> THESIS_BRICK_COORDINATE_BITS) & THESIS_BRICK_COORDINATE_MASK,
@@ -524,7 +621,27 @@ private:
     std::string skippingTwin() const override { return std::string(Brick2012Encoding(layout_, !mipmap_).name()); }
     std::vector<encoding::EncodingSetting> settings() const override
     {
-        return {{"Layout", layout_ == Layout::Inline ? "inline" : "split"}, {"Mipmap", mipmap_ ? "on" : "off"}};
+        return {{"Bit layout", layout_ == Layout::Inline ? "inline" : "split",
+                 layout_ == Layout::Inline
+                     ? "Inline 2012 layout (Reichl et al. 2012)\n"
+                       "Projects each N^3 brick onto a 2D N x N grid of 32-bit (4 B) columns:\n"
+                       "- 0 voxels: empty | 1 voxel: height + 16-bit normal stored right in the cell\n"
+                       "- 2+ voxels: pointer to 16-bit RLE runs (start, length) + normals in indirection\n"
+                       "Trade-off: instant normal lookup on hit, but 2x wider cells (even empty columns take 4 B)."
+                     : "Split 2012 layout\n"
+                       "Same 2D column grid and RLE runs as inline, shrunk to 16-bit (2 B) cells by moving "
+                       "all 16-bit normals into a separate attributes buffer (0 normal bytes on empty columns).\n"
+                       "On a single-voxel hit, shading uses a per-row count and scans earlier cells in that row.\n"
+                       "Trade-off: half the grid bandwidth during traversal, at the cost of a row scan on hit."},
+                {"Mipmap", mipmap_ ? "on" : "off",
+                 mipmap_ ? "2D min/max height mipmap (Reichl et al. 2012)\n"
+                           "Adds a height pyramid per brick ((N^2 - 4)/3 16-bit words; 680 B at 32^3) holding the "
+                           "lowest and highest filled voxel in each 2x2 .. (N/2)x(N/2) square of columns.\n"
+                           "Rays passing above or below a square's range leap over the whole square in one step.\n"
+                           "Trade-off: cuts column visits, but extra mipmap reads and warp divergence can cost time."
+                         : "Plain 1x1 column walk\n"
+                           "Steps across each brick's 2D grid one column at a time with no extra mipmap memory.\n"
+                           "Keeps traversal logic simple and uniform across threads in a warp."}};
     }
 
     Layout layout_;
@@ -539,16 +656,23 @@ namespace thesis::plugins {
 void registerBrick2012Encodings(encoding::EncodingRegistry& registry)
 {
     registry.add(
-        "brick2012_inline", "2012 brick format, attributes next to the heights (the order of the paper).",
+        "brick2012_inline",
+        "2012 brick format (inline): 32-bit primary grid cells (height + 16-bit normal inline) and 16-bit RLE runs "
+        "in indirection for multi-voxel columns. Instant normal read on hit, 2x wider cells than split.",
         [] { return std::make_unique<brick2012::Brick2012Encoding>(brick2012::Layout::Inline, false); },
         core::Pick::Default);
-    registry.add("brick2012_split", "2012 brick format, attributes in their own buffer.",
-                 [] { return std::make_unique<brick2012::Brick2012Encoding>(brick2012::Layout::Split, false); });
+    registry.add(
+        "brick2012_split",
+        "2012 brick format (split): 16-bit primary grid cells and 16-bit RLE runs, with 16-bit normals packed in "
+        "a separate attributes buffer. Half the cell width of inline; scans earlier cells in the hit row for a normal.",
+        [] { return std::make_unique<brick2012::Brick2012Encoding>(brick2012::Layout::Split, false); });
     registry.add("brick2012_inline_mip",
-                 "The inline layout with a min/max mipmap in each brick: the brick test skips squares of cells.",
+                 "Inline 2012 layout + 2D min/max height mipmap ((N^2 - 4)/3 16-bit words/brick) to skip squares of "
+                 "columns the ray passes above or below.",
                  [] { return std::make_unique<brick2012::Brick2012Encoding>(brick2012::Layout::Inline, true); });
     registry.add("brick2012_split_mip",
-                 "The split layout with a min/max mipmap in each brick: the brick test skips squares of cells.",
+                 "Split 2012 layout + 2D min/max height mipmap ((N^2 - 4)/3 16-bit words/brick) to skip squares of "
+                 "columns the ray passes above or below.",
                  [] { return std::make_unique<brick2012::Brick2012Encoding>(brick2012::Layout::Split, true); });
 }
 

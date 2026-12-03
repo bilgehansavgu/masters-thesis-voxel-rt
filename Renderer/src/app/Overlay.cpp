@@ -158,15 +158,6 @@ void OverlayPainter::box(const core::Aabb& box, ImU32 colour, float thickness) c
     }
 }
 
-void OverlayPainter::flatRect(glm::vec2 lo, glm::vec2 hi, float y, ImU32 colour, float thickness) const
-{
-    const glm::vec3 a{lo.x, y, lo.y}, b{hi.x, y, lo.y}, c{hi.x, y, hi.y}, d{lo.x, y, hi.y};
-    line(a, b, colour, thickness);
-    line(b, c, colour, thickness);
-    line(c, d, colour, thickness);
-    line(d, a, colour, thickness);
-}
-
 void OverlayPainter::filledRect(const core::Aabb& box, ImU32 colour) const
 {
     const ImVec2 a = project(cameraSpace(box.lo)), b = project(cameraSpace(box.hi));

@@ -42,25 +42,30 @@ struct ScaleTick {
 // The mapping of a work count to a colour, and the ticks that a colour bar of it shows.
 // The image (shade_work.slang) and every colour bar (panel, screenshot) use this one mapping.
 struct ColorScale {
-    float maximum = 64.0f; // the count at the end of the map; a larger count is white
+    float maximum = 64.0f; // the count at the end of the map, as chosen; top() is the end in use
     ScaleKind kind = ScaleKind::Linear;
 
-    // Position along the map of a count in (0, maximum]: count / maximum, or for the log scale
-    // log2(count) / log2(maximum). Same formula as scalePosition() in shade_work.slang.
+    // The count at the end of the map; a larger count is white. It is `maximum`, but at least 1,
+    // and at least 2 on the log scale: log2(1) = 0, so a log scale up to 1 has no length. Every
+    // function below uses it, and HitShading gives it to shade_work.slang as the scale.
+    [[nodiscard]] double top() const;
+
+    // Position along the map of a count in (0, top()]: count / top(), or for the log scale
+    // log2(count) / log2(top()). Same formula as scalePosition() in shade_work.slang.
     [[nodiscard]] float position(double count) const;
 
     // The count at position t in [0, 1]: the inverse of position().
     [[nodiscard]] double countAt(float t) const;
 
-    // The colour of a count, as in the image: black for 0, white above the maximum.
+    // The colour of a count, as in the image: black for 0, white above top().
     [[nodiscard]] DisplayColor color(double count) const;
 
-    // The ticks of the map, all in (0, maximum]; 0 has its own black box on a bar. Linear: multiples
+    // The ticks of the map, all in (0, top()]; 0 has its own black box on a bar. Linear: multiples
     // of 1, 2 or 5 times a power of ten, at most 5 of them. Log: powers of two from 1, every second
     // one when there would be more than 7.
     [[nodiscard]] std::vector<ScaleTick> ticks() const;
 
-    // Label of the box at the end of the bar for counts above the maximum, for example "> 64".
+    // Label of the box at the end of the bar for counts above top(), for example "> 64".
     [[nodiscard]] std::string aboveLabel() const;
 
     // "linear" or "log2", for titles and printed output.

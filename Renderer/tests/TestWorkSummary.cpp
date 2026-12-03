@@ -105,6 +105,15 @@ TEST_CASE("A percentile in the top bin is the largest count, not the start of th
     CHECK(summary.percentile(WorkCounter::StructureSteps, 0.5) >= 0xFFFFFFF0u);
 }
 
+TEST_CASE("A percentile is never above the largest count", "[metrics]")
+{
+    // 10000 lies in the bin from 9984 to 10239; no ray took 10239 steps.
+    RayWorkSummary summary;
+    summary.add(std::vector<RayWork>{steps(10000), steps(9990)}, std::vector<Hit>(2, hit()));
+    CHECK(summary.percentile(WorkCounter::StructureSteps, 0.5) == 10000.0);
+    CHECK(summary.percentile(WorkCounter::StructureSteps, 0.99) == 10000.0);
+}
+
 TEST_CASE("Frames with different warp sizes do not mix in one summary", "[metrics]")
 {
     const std::vector<RayWork> work(8, steps(1));

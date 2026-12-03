@@ -33,7 +33,8 @@ class Presenter {
 public:
     using Overlay = std::function<void(VkCommandBuffer, VkImageView, VkExtent2D)>;
 
-    Presenter(const gpu::Context& context, Window& window);
+    // `vsync`: see gpu::Swapchain.
+    Presenter(const gpu::Context& context, Window& window, bool vsync = true);
     ~Presenter();
     Presenter(const Presenter&) = delete;
     Presenter& operator=(const Presenter&) = delete;
@@ -42,7 +43,7 @@ public:
     bool waitForPreviousFrame();
 
     // Acquires a window image and starts recording. Returns nothing if the window had to be
-    // rebuilt first (resize); the caller then skips this frame.
+    // rebuilt first (resize) or has no area yet (minimised); the caller then skips this frame.
     [[nodiscard]] std::optional<VkCommandBuffer> beginFrame();
 
     // A second image of the same size, shown right of a vertical line (the A/B comparison).
@@ -60,6 +61,13 @@ public:
     [[nodiscard]] VkFormat format() const { return swapchain_.format(); }
     [[nodiscard]] std::uint32_t imageCount() const { return swapchain_.imageCount(); }
 
+    // Rebuilds the swapchain with vsync on or off. Call between frames; the caller then tells the
+    // GUI that the swapchain was rebuilt.
+    void setVsync(bool vsync);
+    // True if presentation waits for the display: what the swapchain got, not what was asked for.
+    [[nodiscard]] bool waitsForVsync() const { return swapchain_.waitsForVsync(); }
+    [[nodiscard]] bool vsyncWanted() const { return vsync_; }
+
 private:
     void rebuild();
     void createRenderFinishedSemaphores();
@@ -67,6 +75,7 @@ private:
 
     const gpu::Context& context_;
     Window& window_;
+    bool vsync_ = true; // declared before swapchain_, which is built with it
     gpu::Swapchain swapchain_;
 
     VkCommandPool pool_ = VK_NULL_HANDLE;
@@ -79,6 +88,7 @@ private:
 
     std::uint32_t imageIndex_ = 0;
     bool frameInFlight_ = false;
+    bool rebuildPending_ = false; // a rebuild put off while the window had no area
 };
 
 } // namespace thesis::app

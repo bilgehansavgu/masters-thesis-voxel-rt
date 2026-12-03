@@ -27,4 +27,8 @@ struct FileFilter {
 [[nodiscard]] std::optional<std::filesystem::path> pickSaveFile(const std::vector<FileFilter>& filters,
                                                                 const std::filesystem::path& suggested);
 
+// The folder dialog of the system, to pick one folder. Returns nothing if the user cancelled.
+// Throws std::runtime_error if the dialog cannot be opened.
+[[nodiscard]] std::optional<std::filesystem::path> pickFolder(const std::filesystem::path& startDirectory);
+
 } // namespace thesis::app

@@ -91,11 +91,12 @@ public struct WorkCounter
     }
 
     // A cell or node of the tracer's own search structure. a to d: what the tracer says (its shader
-    // and ITracer::describeStructureStep).
-    [mutating] public void structureStep(uint a, uint b, uint c, uint d)
+    // and ITracer::describeStructureStep). t: where the step begins along the ray, a distance
+    // whose point lies in the cell or node; kNever if the ray does not enter its box.
+    [mutating] public void structureStep(uint a, uint b, uint c, uint d, float t)
     {
         work.structureSteps += 1;
-        log(THESIS_LOG_STRUCTURE_STEP, a, b, c, d, 0, 0, 0.0);
+        log(THESIS_LOG_STRUCTURE_STEP, a, b, c, d, 0, 0, t < kNever ? t : THESIS_LOG_NEVER);
     }
 
     [mutating] public void primitiveTest(uint primitive)
@@ -181,7 +182,7 @@ public struct WorkCounter
         return counter;
     }
 
-    [mutating] public void structureStep(uint a, uint b, uint c, uint d) {}
+    [mutating] public void structureStep(uint a, uint b, uint c, uint d, float t) {}
     [mutating] public void primitiveTest(uint primitive) {}
     [mutating] public void closerHit(uint primitive, float t) {}
     [mutating] public void result(Hit hit) {}

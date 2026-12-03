@@ -74,6 +74,11 @@ public:
     [[nodiscard]] const vkb::DispatchTable& dispatch() const { return dispatch_; }
     [[nodiscard]] const DeviceInfo& info() const { return info_; }
     [[nodiscard]] TracyVkCtx tracy() const { return tracy_; }
+    // Hands the Tracy GPU zones of earlier command buffers to Tracy. Once at the start of each
+    // frame's command buffer, before a zone is recorded into it.
+    // WHY once: a second call in the same command buffer finds the zones recorded in it, which
+    // have not run yet, and puts them off; calling it per frame pipeline (A/B image) did that.
+    void collectGpuZones(VkCommandBuffer cmd) const;
 
     // Records commands with `record`, submits them and blocks until the GPU has finished.
     void submitAndWait(const std::function<void(VkCommandBuffer)>& record) const;

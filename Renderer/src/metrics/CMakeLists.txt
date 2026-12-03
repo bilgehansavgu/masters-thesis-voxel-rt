@@ -4,6 +4,7 @@ thesis_add_library(metrics
         JsonReportSink.cpp
         MetricFanout.cpp
         RayWorkSummary.cpp
+        ResultsFile.cpp
         SystemInfo.cpp
         TracySink.cpp
     PUBLIC_DEPS

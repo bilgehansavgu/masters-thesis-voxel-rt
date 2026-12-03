@@ -74,9 +74,9 @@ void ControlPanel::drawRayWalk()
         }
         if (current)
             ImGui::PopStyleColor();
-        ImGui::SetItemTooltip("%s", stage.tooltip.c_str());
+        wrappedTooltip(stage.tooltip.c_str(), stage.name.c_str());
     }
-    ImGui::TextDisabled("%s", lesson_->stages.at(lessonStage_).summary.c_str());
+    wrapped(lesson_->stages.at(lessonStage_).summary, true);
 
     // Event stepper: one recorded event at a time (arrow keys step across stages).
     const bool atStart = lessonStage_ == 0 && lessonEvent_ == 0;
@@ -117,15 +117,22 @@ void ControlPanel::drawRayWalk()
             showBrick();
         ImGui::SetItemTooltip("Camera close to this brick, from the capture direction. V returns.");
         drawBrickCloseUp(*lesson_, lessonStage_, lessonEvent_, closeUp_);
-        ImGui::TextDisabled("grey full voxel | cyan brick cell | gold ray, column, hit");
+        wrapped(lesson_->leafCube ? "grey full voxel | faint cyan brick cell | cyan leaf | gold ray, column, hit"
+                                  : "grey full voxel | cyan brick cell | gold ray, column, hit",
+                true);
         if (stage.cumulative)
             ImGui::TextDisabled("blue columns before | orange mipmap square");
+    } else {
+        // Before the brick: the search structure around the ray, in the plane that holds the ray.
+        structure_.rayPlane(activeTracer_, facts_.tracers.at(activeTracer_).diagram, facts_.geometry,
+                            facts_.sceneBounds, *lesson_, lessonStage_, lessonEvent_);
     }
 
     if (comparison_ && rayLog_ && !rayLog_->lostSteps && ImGui::BeginTable("same pixel", 3, ImGuiTableFlags_RowBg)) {
         ImGui::TableSetupColumn("Same pixel", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Structure steps", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("Bricks tested", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(facts_.leafSize != 0 ? "Leaf boxes tested" : "Bricks tested",
+                                ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableHeadersRow();
         const auto row = [&](std::size_t index, const core::RayWork& work) {
             const PanelFacts::Tracer& tracer = facts_.tracers[index];
@@ -174,7 +181,7 @@ void ControlPanel::drawRayLog()
         row("Structure steps", tracer.countsStructureSteps
                                    ? std::format("{} {}", work.structureSteps, tracer.structureStep)
                                    : std::string("not reported by this tracer"));
-        row("Bricks tested", std::to_string(work.primitiveTests));
+        row(facts_.leafSize != 0 ? "Leaf boxes tested" : "Bricks tested", std::to_string(work.primitiveTests));
         row("Cells, runs", std::format("{}, {}", work.cells, work.runs));
         if (work.mipmapCells > 0) {
             const std::uint32_t largest =

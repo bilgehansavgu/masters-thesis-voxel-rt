@@ -170,9 +170,11 @@ double RayWorkSummary::percentile(WorkCounter counter, double q) const
     for (std::size_t bin = 1; bin < kBins; ++bin) {
         seen += stats.bins[0][bin] + stats.bins[1][bin];
         if (seen >= std::max<std::uint64_t>(target, 1)) {
-            // The largest count of the bin: the share stays at or below it.
-            return static_cast<double>(bin + 1 < kBins ? binStart(bin + 1) - 1
-                                                       : std::uint64_t{std::numeric_limits<std::uint32_t>::max()});
+            // The largest count of the bin: the share stays at or below it. No ray took more than
+            // the largest count of all, so neither can the top of its bin.
+            const std::uint64_t binEnd =
+                bin + 1 < kBins ? binStart(bin + 1) - 1 : std::uint64_t{std::numeric_limits<std::uint32_t>::max()};
+            return static_cast<double>(std::min<std::uint64_t>(binEnd, stats.most));
         }
     }
     return static_cast<double>(stats.most);

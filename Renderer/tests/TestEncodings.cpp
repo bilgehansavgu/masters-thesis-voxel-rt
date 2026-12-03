@@ -6,6 +6,7 @@
 #include "thesis/bitmask/BitmaskBuffers.h"
 #include "thesis/brick2012/BrickBuffers.h"
 #include "thesis/brick2012/ColumnBrick.h"
+#include "thesis/encoding/StatisticsTable.h"
 #include "thesis/encodings/BuiltInEncodings.h"
 #include "thesis/mesh/TriangleMesh.h"
 #include "thesis/shared/Bindings.h"
@@ -13,10 +14,12 @@
 #include "thesis/voxel/Voxelizer.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <glm/glm.hpp>
 
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -134,6 +137,70 @@ TEST_CASE("every encoding returns the input voxels", "[encoding]")
     }
 }
 
+TEST_CASE("statistics become tables for people", "[encoding][statistics]")
+{
+    const nlohmann::json statistics = {{"encoding", "name"},
+                                       {"voxels", 10},
+                                       {"memory", {{"buffers", nlohmann::json::array()}, {"total_bytes", 64}}},
+                                       {"cells", {{"total", 8}, {"empty", 5}, {"height", 3}}},
+                                       {"runs_by_length", {{"1", 4}, {"4_to_7", 2}, {"8_or_more", 1}}},
+                                       {"axis_choice", {{"paper_rule", 7}, {"best_axis", 6}}},
+                                       {"flag", true},
+                                       {"empty_object", nlohmann::json::object()}};
+    const std::vector<encoding::StatisticsTable> tables = encoding::statisticsTables(statistics);
+
+    // The plain numbers of the top level first, then the table with a total, then the others in
+    // JSON order. Strings, booleans and objects that hold more than numbers are left out.
+    REQUIRE(tables.size() == 4);
+    CHECK(tables[0].title.empty());
+    REQUIRE(tables[0].rows.size() == 1);
+    CHECK(tables[0].rows[0].label == "Voxels");
+    CHECK(tables[0].rows[0].value == 10.0);
+
+    CHECK(tables[1].title == "Cells");
+    CHECK(tables[1].partsOfWhole);
+    REQUIRE(tables[1].rows.size() == 3);
+    CHECK(tables[1].rows.back().total); // the total goes under its parts
+    CHECK(tables[1].whole() == 8.0);
+
+    CHECK(tables[2].title == "Axis choice");
+    CHECK_FALSE(tables[2].partsOfWhole);
+
+    CHECK(tables[3].title == "Runs by length");
+    CHECK(tables[3].partsOfWhole);
+    CHECK(tables[3].whole() == 7.0); // no total entry: the sum of the rows
+    REQUIRE(tables[3].rows.size() == 3);
+    CHECK(tables[3].rows[1].label == "4-7");
+    CHECK(tables[3].rows[2].label == "8+");
+
+    CHECK(encoding::statisticsTables(nullptr).empty());
+    CHECK_THROWS_AS(encoding::statisticsTables(nlohmann::json::array()), std::invalid_argument);
+}
+
+TEST_CASE("the statistics of every encoding become tables whose parts add up", "[encoding][statistics]")
+{
+    const encoding::EncodingRegistry registry = makeRegistry();
+    for (const std::string& name : registry.names()) {
+        const auto encoder = registry.create(name);
+        for (const NamedModel& input : testModels()) {
+            INFO(name << " on " << input.name);
+            for (const nlohmann::json& numbers :
+                 {encoder->encode(input.model).statistics, encoder->analyze(input.model)}) {
+                for (const encoding::StatisticsTable& table : encoding::statisticsTables(numbers)) {
+                    CHECK_FALSE(table.rows.empty());
+                    if (!table.partsOfWhole)
+                        continue;
+                    // A table that splits one whole: its parts sum to the total it names.
+                    double parts = 0.0;
+                    for (const encoding::StatisticsTable::Row& row : table.rows)
+                        parts += row.total ? 0.0 : row.value;
+                    CHECK(parts == table.whole());
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("every encoding has settings of its own", "[encoding]")
 {
     const encoding::EncodingRegistry registry = makeRegistry();
@@ -180,21 +247,30 @@ TEST_CASE("the encoding switches reach every encoding and keep the other setting
             CHECK(current == to);
         }
     }
-    // Every value of every switch belongs to some encoding.
+    const auto isAscii = [](const std::string& text) {
+        return std::all_of(text.begin(), text.end(), [](unsigned char c) { return c < 0x80; });
+    };
+    // Every value of every switch belongs to some encoding and carries a UI description.
     for (const encoding::EncodingChoices::Switch& option : choices.switches()) {
         for (const std::string& value : option.values) {
             CHECK_NOTHROW(choices.pick(0, option.setting, value));
+            const std::string& tip = choices.valueDescription(option.setting, value);
+            CHECK_FALSE(tip.empty());
+            CHECK(isAscii(tip));
         }
     }
+    CHECK(choices.valueDescription("no such setting", "x").empty());
     CHECK_THROWS_AS(choices.pick(0, "no such setting", "x"), std::invalid_argument);
 
     // Two encodings with the same settings are a programming error: the switches could not reach both.
     CHECK_THROWS_AS(encoding::EncodingChoices({{{"A", "1"}}, {{"A", "1"}}}), std::logic_error);
     // Keeping the other settings: from (A 1, B 1), setting A to 2 picks (A 2, B 1), not (A 2, B 2).
     const encoding::EncodingChoices grid(
-        {{{"A", "1"}, {"B", "1"}}, {{"A", "2"}, {"B", "2"}}, {{"A", "2"}, {"B", "1"}}});
+        {{{"A", "1", "first"}, {"B", "1"}}, {{"A", "2", "second"}, {"B", "2"}}, {{"A", "2", "second"}, {"B", "1"}}});
     CHECK(grid.pick(0, "A", "2") == 2);
     CHECK(grid.describe(2) == "A 2, B 1");
+    CHECK(grid.valueDescription("A", "1") == "first");
+    CHECK(grid.valueDescription("A", "2") == "second");
 }
 
 TEST_CASE("brick bounds enclose exactly the filled voxels", "[encoding]")
@@ -216,6 +292,151 @@ TEST_CASE("brick bounds enclose exactly the filled voxels", "[encoding]")
         CHECK(scene.primitiveBounds[1].lo == glm::vec3(-1.0f + 0.25f * 15, 2.0f, 0.5f));
         CHECK(scene.primitiveBounds[1].hi == glm::vec3(-1.0f + 0.25f * 16, 2.0f + 0.25f, 0.5f + 0.25f));
     }
+}
+
+// A leaf of the brick size is the brick: the scene is the one of encode() without options, to
+// the byte. So results with and without --leaf-size of the brick size are the same measurement.
+TEST_CASE("a leaf of the brick size gives the scene of one primitive per brick", "[encoding][leaves]")
+{
+    const encoding::EncodingRegistry registry = makeRegistry();
+    for (const std::string& name : registry.names()) {
+        const auto encoder = registry.create(name);
+        for (const NamedModel& input : testModels()) {
+            INFO(name << " on " << input.name);
+            const core::Scene plain = encoder->encode(input.model).scene;
+            const core::Scene leaves = encoder->encode(input.model, {input.model.grid.brickSize}).scene;
+            REQUIRE(leaves.primitiveBounds.size() == plain.primitiveBounds.size());
+            for (std::size_t i = 0; i < plain.primitiveBounds.size(); ++i) {
+                CHECK(leaves.primitiveBounds[i].lo == plain.primitiveBounds[i].lo);
+                CHECK(leaves.primitiveBounds[i].hi == plain.primitiveBounds[i].hi);
+            }
+            REQUIRE(leaves.primitiveData.size() == plain.primitiveData.size());
+            for (std::size_t i = 0; i < plain.primitiveData.size(); ++i)
+                CHECK(leaves.primitiveData[i].bytes == plain.primitiveData[i].bytes);
+        }
+    }
+}
+
+// Cut into leaves, a brick becomes one primitive for each cube of leafSize^3 voxels with a filled
+// voxel. Each box lies inside one such cube and is the box around exactly its filled voxels, and
+// every filled voxel is in the box of its cube. The voxels stay the same.
+TEST_CASE("leaves are the boxes around the filled voxels of each cube of a brick", "[encoding][leaves]")
+{
+    const encoding::EncodingRegistry registry = makeRegistry();
+    std::size_t splitting = 0;
+    for (const std::string& name : registry.names()) {
+        const auto encoder = registry.create(name);
+        if (!encoder->splitsLeaves())
+            continue;
+        ++splitting;
+        for (const NamedModel& input : testModels()) {
+            const voxel::VoxelGrid& grid = input.model.grid;
+            for (std::uint32_t leafSize = 2; leafSize < grid.brickSize; leafSize *= 2) {
+                INFO(name << " on " << input.name << ", leaves of " << leafSize);
+                const encoding::EncodedModel encoded = encoder->encode(input.model, {leafSize});
+                const core::Scene& scene = encoded.scene;
+                REQUIRE(encoded.bricks.size() == scene.primitiveBounds.size());
+
+                // Each box in voxels of the whole grid. It must lie in one cube of its brick.
+                const auto keyOf = [](glm::uvec3 c) { return c.x + 65536ull * (c.y + 65536ull * c.z); };
+                std::map<std::uint64_t, std::size_t> boxOfCube;
+                std::vector<glm::uvec3> lo(scene.primitiveBounds.size()), hi(scene.primitiveBounds.size());
+                for (std::size_t i = 0; i < scene.primitiveBounds.size(); ++i) {
+                    const glm::vec3 from = (scene.primitiveBounds[i].lo - grid.origin) / grid.voxelSize;
+                    const glm::vec3 to = (scene.primitiveBounds[i].hi - grid.origin) / grid.voxelSize;
+                    lo[i] = glm::uvec3(glm::round(from));
+                    hi[i] = glm::uvec3(glm::round(to)) - 1u; // the last voxel inside
+                    const glm::uvec3 cube = lo[i] / leafSize;
+                    CHECK(hi[i] / leafSize == cube);
+                    CHECK(cube / (grid.brickSize / leafSize) == encoded.bricks[i].coordinate);
+                    CHECK(boxOfCube.emplace(keyOf(cube), i).second); // one box per cube
+                }
+
+                // Every filled voxel lies in the box of its cube, and the voxels reach every side of it.
+                std::vector<glm::uvec3> seenLo(lo.size(), glm::uvec3(~0u)), seenHi(lo.size(), glm::uvec3(0u));
+                std::size_t outside = 0;
+                for (const tests::GridVoxel& voxel : tests::listVoxels(input.model)) {
+                    const auto box = boxOfCube.find(keyOf(voxel.position / leafSize));
+                    if (box == boxOfCube.end() || glm::any(glm::lessThan(voxel.position, lo[box->second])) ||
+                        glm::any(glm::greaterThan(voxel.position, hi[box->second]))) {
+                        ++outside;
+                        continue;
+                    }
+                    seenLo[box->second] = glm::min(seenLo[box->second], voxel.position);
+                    seenHi[box->second] = glm::max(seenHi[box->second], voxel.position);
+                }
+                CHECK(outside == 0);
+                std::size_t loose = 0;
+                for (std::size_t i = 0; i < lo.size(); ++i)
+                    loose += seenLo[i] == lo[i] && seenHi[i] == hi[i] ? 0 : 1;
+                CHECK(loose == 0);
+                CHECK(encoded.statistics.at("leaves").get<std::size_t>() == scene.primitiveBounds.size());
+
+                const voxel::VoxelModel decoded = encoder->decode(scene);
+                CHECK(voxel::sameVoxels(decoded, input.model));
+            }
+        }
+    }
+    CHECK(splitting > 0);
+}
+
+// A leaf size the encoding cannot make is an error, never a quiet fallback to whole bricks.
+TEST_CASE("an encoding refuses a leaf size it cannot make", "[encoding][leaves]")
+{
+    const encoding::EncodingRegistry registry = makeRegistry();
+    const voxel::VoxelModel model = testModels().front().model;
+    const std::uint32_t n = model.grid.brickSize;
+    for (const std::string& name : registry.names()) {
+        INFO(name);
+        const auto encoder = registry.create(name);
+        for (const std::uint32_t wrong : {1u, 3u, 2 * n})
+            CHECK_THROWS_AS(encoder->encode(model, {wrong}), std::invalid_argument);
+        if (encoder->splitsLeaves())
+            CHECK_NOTHROW(encoder->encode(model, {n / 2}));
+        else
+            CHECK_THROWS_AS(encoder->encode(model, {n / 2}), std::invalid_argument);
+    }
+}
+
+// The window offers the leaf sizes of leafSizeChoices(). Each must encode, and every other power
+// of two up to the brick size must either be refused or mean one primitive per brick.
+TEST_CASE("the leaf sizes offered are exactly those an encoding makes", "[encoding][leaves]")
+{
+    const encoding::EncodingRegistry registry = makeRegistry();
+    for (const std::string& name : registry.names()) {
+        const auto encoder = registry.create(name);
+        for (const NamedModel& input : testModels()) {
+            const std::uint32_t n = input.model.grid.brickSize;
+            INFO(name << " on " << input.name << ", bricks of " << n);
+            const std::vector<std::uint32_t> choices = encoding::leafSizeChoices(n, encoder->splitsLeaves());
+            REQUIRE(!choices.empty());
+            CHECK(choices.front() == 0);
+            CHECK(std::is_sorted(choices.begin() + 1, choices.end(), std::greater<>()));
+            for (const std::uint32_t leafSize : choices)
+                CHECK_NOTHROW(encoder->encode(input.model, {leafSize}));
+            for (std::uint32_t leafSize = 2; leafSize < n; leafSize *= 2) {
+                const bool offered = std::find(choices.begin(), choices.end(), leafSize) != choices.end();
+                CHECK(offered == encoder->splitsLeaves());
+            }
+        }
+    }
+    CHECK(encoding::leafSizeChoices(32, true) == std::vector<std::uint32_t>{0, 16, 8, 4, 2});
+    CHECK(encoding::leafSizeChoices(8, true) == std::vector<std::uint32_t>{0, 4, 2});
+    CHECK(encoding::leafSizeChoices(32, false) == std::vector<std::uint32_t>{0});
+}
+
+// When the brick size or the encoding changes, the leaf size stays only if it is still offered;
+// otherwise the scene goes back to one primitive per brick (leaf size 0).
+TEST_CASE("a leaf size the new bricks cannot have falls back to whole bricks", "[encoding][leaves]")
+{
+    CHECK(encoding::keptLeafSize(8, 32, true) == 8);
+    CHECK(encoding::keptLeafSize(8, 16, true) == 8);
+    CHECK(encoding::keptLeafSize(8, 8, true) == 0);   // a leaf as large as the brick is the brick
+    CHECK(encoding::keptLeafSize(16, 8, true) == 0);  // larger than the brick
+    CHECK(encoding::keptLeafSize(8, 32, false) == 0); // the encoding keeps one primitive per brick
+    CHECK(encoding::keptLeafSize(0, 32, false) == 0);
+    CHECK(encoding::keptLeafSize(0, 8, true) == 0);
+    CHECK(encoding::keptLeafSize(3, 32, true) == 0); // no power of two
 }
 
 // A full 3D checkerboard has the most runs a brick can have: 16 single voxels in each of the
@@ -436,6 +657,14 @@ TEST_CASE("every buffer of a hand-counted brick has the size of its layout", "[e
     };
 
     const encoding::EncodingRegistry registry = makeRegistry();
+    const auto isAscii = [](const std::string& text) {
+        return std::all_of(text.begin(), text.end(), [](unsigned char c) { return c < 0x80; });
+    };
+    for (const auto& entry : registry.entries()) {
+        INFO(entry.name);
+        CHECK_FALSE(entry.description.empty());
+        CHECK(isAscii(entry.description));
+    }
     for (const auto& [name, sizes] : expected) {
         INFO(name);
         REQUIRE(registry.contains(name));
@@ -445,7 +674,13 @@ TEST_CASE("every buffer of a hand-counted brick has the size of its layout", "[e
         for (const auto& [buffer, bytes] : sizes) {
             total += bytes;
         }
-        CHECK(encoding::memoryReport(encoded.scene).totalBytes == total);
+        const encoding::MemoryReport report = encoding::memoryReport(encoded.scene);
+        CHECK(report.totalBytes == total);
+        for (const encoding::MemoryReport::Buffer& buffer : report.buffers) {
+            INFO("buffer " << buffer.name);
+            CHECK_FALSE(buffer.description.empty());
+            CHECK(isAscii(buffer.description));
+        }
     }
 }
 

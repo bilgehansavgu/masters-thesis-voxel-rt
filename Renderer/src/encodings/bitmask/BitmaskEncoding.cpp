@@ -17,6 +17,7 @@
 #include <bit>
 #include <cstring>
 #include <execution>
+#include <format>
 #include <memory>
 #include <numeric>
 #include <stdexcept>
@@ -106,7 +107,9 @@ class BitmaskEncoding final : public encoding::IEncoding {
 public:
     std::string_view name() const override { return kName; }
 
-    encoding::EncodedModel encode(const voxel::VoxelModel& model) const override
+protected:
+    // One primitive per brick: splitsLeaves() is false, so `leafSize` is the brick size.
+    encoding::EncodedModel encodeModel(const voxel::VoxelModel& model, std::uint32_t /*leafSize*/) const override
     {
         model.validate();
         const std::uint32_t n = model.grid.brickSize;
@@ -166,15 +169,28 @@ public:
                                         static_cast<std::uint32_t>(normals.size()),
                                         0,
                                         0};
-        scene.primitiveData.push_back({THESIS_BINDING_BITMASK_HEADER, "header", toBytes(&header, sizeof(header))});
-        scene.primitiveData.push_back({THESIS_BINDING_BITMASK_TABLE, "brick table",
-                                       toBytes(table.data(), table.size() * sizeof(BitmaskBrickRecord))});
         scene.primitiveData.push_back(
-            {THESIS_BINDING_BITMASK_MASKS, "masks", toBytes(masks.data(), masks.size() * sizeof(std::uint64_t))});
-        scene.primitiveData.push_back({THESIS_BINDING_BITMASK_ROW_COUNTS, "row counts",
-                                       toBytes(rowCounts.data(), rowCounts.size() * sizeof(std::uint16_t))});
+            {THESIS_BINDING_BITMASK_HEADER, "header", toBytes(&header, sizeof(header)),
+             "Model-wide constants (48 B): world origin, voxel size, grid dimensions, brick size N, "
+             "brick count, and filled voxel count."});
+        scene.primitiveData.push_back({THESIS_BINDING_BITMASK_TABLE, "brick table",
+                                       toBytes(table.data(), table.size() * sizeof(BitmaskBrickRecord)),
+                                       "Directory of one 8 B record per brick: brick grid coordinate and the "
+                                       "start index of the brick's normals."});
+        scene.primitiveData.push_back(
+            {THESIS_BINDING_BITMASK_MASKS, "masks", toBytes(masks.data(), masks.size() * sizeof(std::uint64_t)),
+             std::format("Raw 3D occupancy bits (1 bit/voxel = {} B per {}^3 brick).\n"
+                         "Each X-column is tested with a single bitwise mask (no RLE runs or indirection).",
+                         n * n * n / 8u, n)});
+        scene.primitiveData.push_back(
+            {THESIS_BINDING_BITMASK_ROW_COUNTS, "row counts",
+             toBytes(rowCounts.data(), rowCounts.size() * sizeof(std::uint16_t)),
+             "N 16-bit prefix sums per brick (filled voxels in rows before each row) so normal lookup "
+             "only popcounts earlier columns of the hit row."});
         scene.primitiveData.push_back({THESIS_BINDING_BITMASK_NORMALS, "normals",
-                                       toBytes(normals.data(), normals.size() * sizeof(std::uint16_t))});
+                                       toBytes(normals.data(), normals.size() * sizeof(std::uint16_t)),
+                                       "Packed 16-bit octahedral normals (2 B instead of 12 B for three floats) - "
+                                       "one per filled voxel, zero bytes spent on empty space."});
 
         result.statistics["encoding"] = kName;
         result.statistics["brick_size"] = n;
@@ -184,6 +200,7 @@ public:
         return result;
     }
 
+public:
     voxel::VoxelModel decode(const core::Scene& scene) const override
     {
         const auto header = valueAt<BitmaskModelHeader>(bufferAt(scene, THESIS_BINDING_BITMASK_HEADER), 0);
@@ -242,7 +259,13 @@ public:
 
     std::vector<encoding::EncodingSetting> settings() const override
     {
-        return {{"Layout", "bitmask"}, {"Mipmap", "off"}};
+        return {{"Bit layout", "bitmask",
+                 "Uncompressed occupancy baseline (not the 2012 format)\n"
+                 "Stores 1 raw occupancy bit per voxel (N^3 bits/brick: 64 B at 8^3, 512 B at 16^3, "
+                 "4096 B at 32^3) plus packed 16-bit normals for filled voxels only.\n"
+                 "Tests an entire X-column with one bitwise mask (no RLE runs or indirection pointers).\n"
+                 "Math crossover vs split (16 * N^2 cell bits): smaller at 8^3, tied at 16^3, 2x larger at 32^3."},
+                {"Mipmap", "off"}};
     }
 };
 
@@ -253,9 +276,12 @@ namespace thesis::plugins {
 
 void registerBitmaskEncoding(encoding::EncodingRegistry& registry)
 {
-    registry.add("bitmask",
-                 "Baseline, not the 2012 format: one occupancy bit for every voxel of a brick and a list of normals.",
-                 [] { return std::make_unique<bitmask::BitmaskEncoding>(); });
+    registry.add(
+        "bitmask",
+        "Uncompressed occupancy baseline (not the 2012 format): 1 bit/voxel (N^3 bits/brick) + packed 16-bit "
+        "normals for filled voxels. Tests each X-column with a single bitwise mask; smaller than 2012 split at 8^3, "
+        "tied at 16^3, 2x larger grid memory at 32^3.",
+        [] { return std::make_unique<bitmask::BitmaskEncoding>(); });
 }
 
 } // namespace thesis::plugins

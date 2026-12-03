@@ -1,10 +1,44 @@
 #include "thesis/encoding/Encoding.h"
 
 #include <algorithm>
+#include <bit>
+#include <format>
 #include <stdexcept>
 #include <utility>
 
 namespace thesis::encoding {
+
+EncodedModel IEncoding::encode(const voxel::VoxelModel& model, const EncodeOptions& options) const
+{
+    const std::uint32_t brickSize = model.grid.brickSize;
+    const std::uint32_t leafSize = options.leafSize == 0 ? brickSize : options.leafSize;
+    if (!std::has_single_bit(leafSize) || leafSize < 2 || leafSize > brickSize) {
+        throw std::invalid_argument(std::format("{}: leaf size {} must be a power of two from 2 to the brick size {}",
+                                                name(), leafSize, brickSize));
+    }
+    if (leafSize != brickSize && !splitsLeaves()) {
+        throw std::invalid_argument(std::format("{}: keeps one primitive per brick, so the leaf size must be the brick "
+                                                "size {}, not {}",
+                                                name(), brickSize, leafSize));
+    }
+    return encodeModel(model, leafSize);
+}
+
+std::vector<std::uint32_t> leafSizeChoices(std::uint32_t brickSize, bool splitsLeaves)
+{
+    std::vector<std::uint32_t> choices{0};
+    if (splitsLeaves) {
+        for (std::uint32_t size = brickSize / 2; size >= 2; size /= 2)
+            choices.push_back(size);
+    }
+    return choices;
+}
+
+std::uint32_t keptLeafSize(std::uint32_t leafSize, std::uint32_t brickSize, bool splitsLeaves)
+{
+    const std::vector<std::uint32_t> choices = leafSizeChoices(brickSize, splitsLeaves);
+    return std::find(choices.begin(), choices.end(), leafSize) != choices.end() ? leafSize : 0u;
+}
 
 EncodingChoices::EncodingChoices(std::vector<std::vector<EncodingSetting>> settingsOfEach)
     : settings_(std::move(settingsOfEach))
@@ -45,6 +79,18 @@ std::string EncodingChoices::valueOf(std::size_t encoding, std::string_view sett
     for (const EncodingSetting& own : settings_.at(encoding)) {
         if (own.name == setting) {
             return own.value;
+        }
+    }
+    return {};
+}
+
+std::string EncodingChoices::valueDescription(std::string_view setting, std::string_view value) const
+{
+    for (const std::vector<EncodingSetting>& list : settings_) {
+        for (const EncodingSetting& own : list) {
+            if (own.name == setting && own.value == value && !own.description.empty()) {
+                return own.description;
+            }
         }
     }
     return {};
@@ -99,9 +145,11 @@ nlohmann::json MemoryReport::toJson(std::uint64_t voxels) const
 MemoryReport memoryReport(const core::Scene& scene)
 {
     MemoryReport report;
-    report.buffers.push_back({"bounds", scene.primitiveBounds.size() * sizeof(core::Aabb)});
+    report.buffers.push_back({"bounds", scene.primitiveBounds.size() * sizeof(core::Aabb),
+                              "Tight 3D bounding box (32 B per primitive) wrapped around only the filled voxels.\n"
+                              "Used by outer search structures and the brick entry test to skip empty brick margins."});
     for (const core::PrimitiveData& data : scene.primitiveData) {
-        report.buffers.push_back({data.name, data.bytes.size()});
+        report.buffers.push_back({data.name, data.bytes.size(), data.description});
     }
     for (const MemoryReport::Buffer& buffer : report.buffers) {
         report.totalBytes += buffer.bytes;

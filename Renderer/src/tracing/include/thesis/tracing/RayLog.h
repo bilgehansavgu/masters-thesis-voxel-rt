@@ -6,6 +6,7 @@
 #include "thesis/shared/RayLog.h"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace thesis::tracing {
@@ -23,5 +24,8 @@ struct RayLog {
 // The work counters of the logged ray, counted from its steps. Equal to the core::RayWork that the
 // counting variant wrote for that ray (hitCell is not in the log and stays 0).
 [[nodiscard]] core::RayWork countWork(const RayLog& log);
+
+// Where a structure step begins along the ray, or none if the ray never reaches it (THESIS_LOG_NEVER).
+[[nodiscard]] std::optional<float> structureStepDistance(const core::RayLogEntry& step);
 
 } // namespace thesis::tracing

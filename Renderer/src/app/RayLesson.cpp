@@ -26,6 +26,15 @@ bool BrickVoxels::isFull(int x, int y, int z) const
     return (bits[bit / 64] >> (bit % 64)) & 1u;
 }
 
+tracing::PrimitiveShape primitiveShape(const LessonGeometry& geometry)
+{
+    if (geometry.brickSize == 0)
+        return tracing::PrimitiveShape::Box;
+    // A leaf as large as the brick is the brick (encoding::keptLeafSize).
+    return geometry.leafSize != 0 && geometry.leafSize < geometry.brickSize ? tracing::PrimitiveShape::Leaf
+                                                                            : tracing::PrimitiveShape::Brick;
+}
+
 PrimaryRay primaryRay(const core::OrbitCamera& camera, glm::uvec2 pixel, glm::uvec2 resolution)
 {
     const auto frame = camera.frame(static_cast<float>(resolution.x) / static_cast<float>(resolution.y));
@@ -55,6 +64,15 @@ glm::ivec3 localVoxel(int heightAxis, std::uint32_t u, std::uint32_t v, std::uin
 
 } // namespace
 
+float eventReach(const RayLesson& lesson, const RayEvent& event)
+{
+    float reach = event.t.value_or(0.0f);
+    for (const core::Aabb& box : event.boxes)
+        if (const auto inside = core::rayBoxInterval(lesson.origin, lesson.direction, box))
+            reach = std::max(reach, inside->y);
+    return reach;
+}
+
 RayLesson makeRayLesson(const tracing::RayLog& log, const LessonGeometry& geometry, const core::OrbitCamera& camera,
                         glm::uvec2 pixel, glm::uvec2 resolution, std::optional<RayStage> traversal)
 {
@@ -63,9 +81,12 @@ RayLesson makeRayLesson(const tracing::RayLog& log, const LessonGeometry& geomet
     lesson.origin = ray.origin;
     lesson.direction = ray.direction;
     lesson.length = camera.distance * 1.5f;
-    const bool bricks = geometry.brickSize != 0;
+    const tracing::PrimitiveShape shape = primitiveShape(geometry);
+    const bool bricks = shape != tracing::PrimitiveShape::Box;
+    const bool leaves = shape == tracing::PrimitiveShape::Leaf;
     const auto tested =
         std::count_if(log.steps.begin(), log.steps.end(), [](const auto& e) { return e.kind == THESIS_LOG_PRIMITIVE; });
+    const std::string testedBoxes = tracing::primitiveWords(shape).many;
 
     RayStage start{"Ray",
                    std::format("pixel ({}, {}) · d = ({:.2f}, {:.2f}, {:.2f})", pixel.x, pixel.y, ray.direction.x,
@@ -87,7 +108,7 @@ RayLesson makeRayLesson(const tracing::RayLog& log, const LessonGeometry& geomet
     const auto& result = log.steps.back();
     if (result.a == core::kNoHit) {
         lesson.stages.push_back({"Result",
-                                 std::format("miss · {} {} tested", tested, bricks ? "bricks" : "boxes"),
+                                 std::format("miss · {} {} tested", tested, testedBoxes),
                                  "No primitive along the ray contains a full voxel. The pixel shows the background.",
                                  {{"miss"}}});
         return lesson;
@@ -134,23 +155,50 @@ RayLesson makeRayLesson(const tracing::RayLog& log, const LessonGeometry& geomet
     const std::size_t full = lesson.brickVoxels ? lesson.brickVoxels->full.size() : 0;
     const auto inside = rayBoxInterval(ray, *lesson.brickCell);
     const char* axisName = axis == 0 ? "x" : axis == 1 ? "y" : "z";
+    const std::string brickFacts = std::format(
+        "brick ({}, {}, {}) · {}^3 voxels · {} full ({:.1f} %) · columns along {}", coordinate.x, coordinate.y,
+        coordinate.z, n, full, 100.0 * static_cast<double>(full) / (static_cast<double>(n) * n * n), axisName);
 
-    RayStage brick{"Brick",
-                   std::format("brick ({}, {}, {}) · {}^3 voxels · {} full ({:.1f} %) · columns along {}", coordinate.x,
-                               coordinate.y, coordinate.z, n, full,
-                               100.0 * static_cast<double>(full) / (static_cast<double>(n) * n * n), axisName),
-                   std::format("Brick: a block of {0} x {0} x {0} voxels, stored together. Brick cell (faint cyan): "
-                               "its place in the brick grid. Brick AABB (cyan): the tight box around its full "
-                               "voxels; the search structures and the GPU see only this box. The ray tested {1} "
-                               "brick AABBs; this brick holds the closest hit.",
-                               n, tested),
-                   {},
-                   true};
-    brick.events.push_back(
-        {inside ? std::format("ray inside the brick cell for t in [{:.4g}, {:.4g}]", inside->x, inside->y)
-                : std::string("brick of the hit"),
-         {primitiveBox},
-         inside ? std::optional<float>(inside->x) : std::nullopt});
+    RayStage brick{"Brick", brickFacts, "", {}, true};
+    if (leaves) {
+        // The cube of the brick that the primitive covers: the one that holds the middle of its box.
+        const std::uint32_t perSide = n / geometry.leafSize;
+        const glm::vec3 middle = ((primitiveBox.lo + primitiveBox.hi) * 0.5f - cellLo) / lesson.voxelSize;
+        const glm::uvec3 cube =
+            glm::min(glm::uvec3(glm::max(middle, glm::vec3(0.0f))) / geometry.leafSize, glm::uvec3(perSide - 1));
+        lesson.leafCube = cube;
+        lesson.leafSize = geometry.leafSize;
+        const glm::vec3 boxSize = (primitiveBox.hi - primitiveBox.lo) / lesson.voxelSize;
+        brick.name = "Leaf";
+        brick.summary = std::format("leaf ({}, {}, {}) of brick ({}, {}, {}) · {}^3 of {}^3 voxels · box {:.0f} x "
+                                    "{:.0f} x {:.0f} · primitive {}",
+                                    cube.x, cube.y, cube.z, coordinate.x, coordinate.y, coordinate.z, geometry.leafSize,
+                                    n, boxSize.x, boxSize.y, boxSize.z, result.a);
+        brick.tooltip = std::format(
+            "Leaf: one {0}^3 cube of a brick of {1}^3, one primitive. Brick cell (faint cyan): the place of the brick "
+            "in the brick grid. Leaf cube (cyan, close-up): the cube in the brick. Leaf box (cyan): the tight box "
+            "around the full voxels of the cube; the search structures see only this box. The brick test reads the "
+            "data of the whole brick, inside the leaf box only. The ray tested {2} leaf boxes; this leaf holds the "
+            "closest hit.",
+            geometry.leafSize, n, tested);
+        const auto inLeaf = rayBoxInterval(ray, primitiveBox);
+        brick.events.push_back(
+            {inLeaf ? std::format("ray inside the leaf box for t in [{:.4g}, {:.4g}]", inLeaf->x, inLeaf->y)
+                    : std::string("leaf of the hit"),
+             {primitiveBox},
+             inLeaf ? std::optional<float>(inLeaf->x) : std::nullopt});
+    } else {
+        brick.tooltip = std::format("Brick: a block of {0} x {0} x {0} voxels, stored together. Brick cell (faint "
+                                    "cyan): its place in the brick grid. Brick AABB (cyan): the tight box around its "
+                                    "full voxels; the search structures and the GPU see only this box. The ray tested "
+                                    "{1} brick AABBs; this brick holds the closest hit.",
+                                    n, tested);
+        brick.events.push_back(
+            {inside ? std::format("ray inside the brick cell for t in [{:.4g}, {:.4g}]", inside->x, inside->y)
+                    : std::string("brick of the hit"),
+             {primitiveBox},
+             inside ? std::optional<float>(inside->x) : std::nullopt});
+    }
     lesson.stages.push_back(std::move(brick));
 
     // The brick test of the winning visit, event by event.
@@ -269,6 +317,8 @@ void drawRayLesson(const RayLesson& lesson, std::size_t stageIndex, std::size_t 
     }
     if (eventIndex < stage.events.size()) {
         const RayEvent& event = stage.events[eventIndex];
+        if (const float reach = eventReach(lesson, event); reach > lesson.length)
+            painter.line(end, lesson.origin + reach * lesson.direction, kGoldFaint, 1);
         for (const auto& box : event.boxes)
             painter.box(box, brickStage(lesson, stageIndex) && !event.voxel ? kCyan : kGold, 2.0f);
         if (event.t)
@@ -289,7 +339,8 @@ void drawBrickCloseUp(const RayLesson& lesson, std::size_t stageIndex, std::size
 
     // Area and mouse: left drag turns, right drag pans, the wheel zooms towards the cursor.
     const ImVec2 start = ImGui::GetCursorScreenPos();
-    const float width = ImGui::GetContentRegionAvail().x;
+    // At least one point wide: ImGui asserts on a button of size 0 (a very narrow Inspector).
+    const float width = std::max(1.0f, ImGui::GetContentRegionAvail().x);
     const float height = std::min(width * 0.8f, ImGui::GetTextLineHeight() * 16.0f);
     const ImGuiIO& io = ImGui::GetIO();
     ImGui::InvisibleButton("brick close-up", {width, height},
@@ -443,6 +494,11 @@ void drawBrickCloseUp(const RayLesson& lesson, std::size_t stageIndex, std::size
         hi[va] = static_cast<float>(v + sideV);
         return std::pair{lo, hi};
     };
+    if (lesson.leafCube) {
+        // The cube of the brick that the primitive covers: the brick test stays inside its box.
+        const glm::vec3 lo = glm::vec3(*lesson.leafCube) * static_cast<float>(lesson.leafSize);
+        outline(lo, lo + static_cast<float>(lesson.leafSize), kCyan, 1.5f);
+    }
     for (const glm::ivec2 c : visited) {
         const auto [lo, hi] = columnBox(c.x, c.y, 1, 1);
         outline(lo, hi, IM_COL32(90, 150, 230, 150), 1.0f);

@@ -81,6 +81,21 @@ TEST_CASE("colour scale maps counts as the shader does", "[resolve]")
     CHECK(linear.color(64.0).r == Approx(resolve::viridis(1.0f).r));
 }
 
+TEST_CASE("a log2 scale up to 1 ends at 2 for the image and the bar alike", "[resolve]")
+{
+    // log2(1) = 0, so the map needs an end of at least 2. The white cut-off, the bar and its
+    // label must use that same end: a count of 2 is the top of the map, not white.
+    const resolve::ColorScale log{1.0f, resolve::ScaleKind::Log2};
+    CHECK(log.top() == 2.0);
+    CHECK(log.position(2.0) == Approx(1.0));
+    CHECK(log.countAt(1.0f) == Approx(2.0));
+    CHECK(log.color(2.0).r == Approx(resolve::viridis(1.0f).r));
+    CHECK(log.color(3.0).g == 1.0f); // white
+    CHECK(tickValues(log) == std::vector<double>{1, 2});
+    CHECK(log.aboveLabel() == "> 2");
+    CHECK(resolve::ColorScale{1.0f, resolve::ScaleKind::Linear}.top() == 1.0); // linear keeps its end
+}
+
 TEST_CASE("colour scale ticks are round counts inside the map", "[resolve]")
 {
     using Values = std::vector<double>;

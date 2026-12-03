@@ -17,11 +17,14 @@ public struct StoredMipmap : IBrickMipmap
         return header.mipmapLevels;
     }
 
-    public static uint cell(uint primitiveId, uint brickSize, uint level, uint2 position)
+    public static uint cell(BrickRecord brick, uint brickSize, uint level, uint2 position)
     {
+        // The number of the brick, not of the primitive: the leaves of a brick are several
+        // primitives with one mipmap. Every brick has N * N cells, so the cell base counts bricks.
+        const uint brickNumber = brick.cellBase / (brickSize * brickSize);
         const uint cellsOfBrick = THESIS_MIP_CELLS_OF_BRICK(brickSize);
         const uint levelStart = THESIS_MIP_LEVEL_START(brickSize, level);
         const uint index = levelStart + position.x + (brickSize >> level) * position.y;
-        return word16(gBrickMipmap, primitiveId * cellsOfBrick + index);
+        return word16(gBrickMipmap, brickNumber * cellsOfBrick + index);
     }
 };

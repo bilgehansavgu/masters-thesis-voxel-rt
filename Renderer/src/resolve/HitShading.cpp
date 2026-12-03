@@ -64,7 +64,7 @@ void HitShading::shade(VkCommandBuffer cmd, const tracing::RayBatch& batch, VkIm
                                    batch.height,
                                    workMode,
                                    static_cast<std::uint32_t>(params.workScale.kind),
-                                   params.workScale.maximum,
+                                   static_cast<float>(params.workScale.top()),
                                    static_cast<std::uint32_t>(batch.order),
                                    showsCount(params.mode) ? params.warpSize : 0u,
                                    static_cast<std::uint32_t>(batch.count())};

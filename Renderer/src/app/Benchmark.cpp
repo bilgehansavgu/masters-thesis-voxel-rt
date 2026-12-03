@@ -10,6 +10,7 @@
 #include "thesis/gpu/Buffer.h"
 #include "thesis/gpu/Context.h"
 #include "thesis/metrics/RayWorkSummary.h"
+#include "thesis/metrics/ResultsFile.h"
 #include "thesis/metrics/Sinks.h"
 #include "thesis/metrics/SystemInfo.h"
 #include "thesis/profiling/Profiling.h"
@@ -84,6 +85,7 @@ nlohmann::json measureRayWork(const gpu::Context& context, FramePipeline& pipeli
     for (std::uint32_t view = 0; view < kWorkViews; ++view) {
         const core::CameraFrame camera = cameraAt(baseCamera, view, kWorkViews, pipeline.aspectRatio());
         context.submitAndWait([&](VkCommandBuffer cmd) {
+            context.collectGpuZones(cmd);
             pipeline.begin(cmd);
             pipeline.trace(cmd, tracer, camera, true);
         });
@@ -275,7 +277,7 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
         }
 
         nlohmann::json run;
-        run["schema"] = "thesis-benchmark/1";
+        run["schema"] = metrics::kBenchmarkSchema;
         run["tracer"] = tracerName;
         run["build"] = metrics::buildInfo();
         run["device"] = describeDevice(context);
@@ -285,6 +287,7 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
                         {"details", built.details},
                         {"encoding", built.encoding},
                         {"brick_size", built.brickSize},
+                        {"leaf_size", built.leafSize},
                         {"voxels", built.voxels},
                         {"encode_seconds", built.encodeSeconds},
                         {"memory", built.memory.toJson(built.voxels)},
@@ -328,6 +331,7 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
             const core::CameraFrame camera =
                 cameraAt(baseCamera, options.fixedView ? 0u : frame, options.frames, pipeline.aspectRatio());
             context.submitAndWait([&](VkCommandBuffer cmd) {
+                context.collectGpuZones(cmd);
                 pipeline.begin(cmd);
                 pipeline.trace(cmd, *tracer, camera);
             });
@@ -577,6 +581,8 @@ void restoreResult(Options& options)
     options.gridSize = scene.at("grid_size");
     options.encoding = scene.at("encoding");
     options.brickSize = scene.at("brick_size");
+    // Written since leaves exist; an older file has one primitive per brick (leaf size 0).
+    options.leafSize = scene.value("leaf_size", 0u);
     options.tracers = {run.at("tracer").get<std::string>()};
 }
 } // namespace thesis::app

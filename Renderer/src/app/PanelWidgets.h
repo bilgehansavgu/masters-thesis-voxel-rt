@@ -36,13 +36,25 @@ inline constexpr ImVec4 kHighlightColor{0.95f, 0.78f, 0.32f, 1.0f};
 
 // "12.3 MiB" or "4.5 KiB".
 [[nodiscard]] std::string formatBytes(std::uint64_t bytes);
+// Every digit, in groups of three: "1,234,567".
+[[nodiscard]] std::string groupedDigits(std::uint64_t count);
+// Text at the right side of the current table cell, for numbers that line up.
+void rightAligned(const std::string& text, bool disabled = false);
 // Text that breaks at the right side of the window; `disabled`: in the muted colour.
 void wrapped(const std::string& text, bool disabled = false);
 // A muted "(?)" on the same line that shows `text` when the mouse is over it.
 void helpMarker(const char* text);
+// A wrapped tooltip on the previous item. Optional `title` sits above in accent text; optional
+// `footer` sits below in muted text.
+void wrappedTooltip(const char* text, const char* title = nullptr, const char* footer = nullptr);
+// Same as wrappedTooltip(), but also shows when the previous item is disabled.
+void wrappedTooltipWhenDisabled(const char* text, const char* title = nullptr, const char* footer = nullptr);
+// Draws the header row of the current table, attaching a wrapped tooltip to each column whose
+// entry in `tooltips` is non-null and non-empty.
+void tableHeadersWithTooltips(std::span<const char* const> tooltips);
 // A collapsing section header in grey: the accent colour stays for what is selected.
 bool sectionHeader(const char* title, bool openByDefault = true);
-// A label in a fixed-width column, so the controls after it line up: "Layout   (o) inline ( ) split".
+// A label in a fixed-width column, so the controls after it line up: "Bit layout   (o) inline ( ) split".
 void rowLabel(const char* label);
 
 // The legend of a view (resolve::legendFor), with the same layout as below a --screenshot image.
@@ -59,9 +71,12 @@ float drawLegend(ImDrawList* draw, ImVec2 origin, float width, const resolve::Vi
 struct FrameInWindow {
     float left = 0.0f;
     float top = 0.0f;
-    float scale = 1.0f; // window points for each pixel of the frame
+    float scale = 0.0f; // window points for each pixel of the frame
 
     FrameInWindow(std::uint32_t width, std::uint32_t height, ImVec2 areaMin, ImVec2 areaMax);
+    // The image area has no size (the first frame, before the dock layout exists, or an area
+    // squeezed to nothing): no window point lies on the frame, and scale is 0.
+    [[nodiscard]] bool empty() const { return scale <= 0.0f; }
 };
 
 // The image area in window pixels (framebuffer), as the presenter needs it.

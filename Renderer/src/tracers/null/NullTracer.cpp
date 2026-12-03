@@ -29,7 +29,14 @@ public:
     explicit NullTracer(const tracing::TracerEnvironment& environment) : environment_(environment) {}
 
     std::string_view name() const override { return "null"; }
-    tracing::TracerText text() const override { return {"Memory baseline", ""}; }
+    tracing::TracerText text() const override
+    {
+        return {"Memory baseline",
+                "Not a search: reads every 32 B ray from VRAM and writes a 16 B miss.\n"
+                "Measures the mandatory ray/hit memory-traffic floor shared by every tracer.\n"
+                "Note: GPUs overlap memory and search, so (trace - baseline) is a hint only; never divide "
+                "two differences."};
+    }
 
     tracing::PrepareReport prepare(const tracing::GpuScene& /*scene*/) override
     {

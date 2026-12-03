@@ -63,6 +63,7 @@ void main(uint3 threadId : SV_DispatchThreadID)
         uint level = gParams.depth - 1;
 
         const uint maxNodes = 3u << gParams.depth; // more than any ray can cross
+        float tCell = tEnter; // where the ray enters the current cell
         for (uint visited = 0; visited < maxNodes; ++visited)
         {
             // 1. Go down to the smallest node that holds the cell.
@@ -72,7 +73,7 @@ void main(uint3 threadId : SV_DispatchThreadID)
             {
                 // Ray log structure step: a, b, c = the cell the ray is in; d = level of the node, its cube
                 // has 2^d cells along each side (OctreeTracer::describeStructureStep).
-                closest.work.structureStep(uint(cell.x), uint(cell.y), uint(cell.z), level);
+                closest.work.structureStep(uint(cell.x), uint(cell.y), uint(cell.z), level, tCell);
                 tiles[level] = tile;
                 const uint child = ((uint(cell.x) >> level) & 1) | (((uint(cell.y) >> level) & 1) << 1) |
                                    (((uint(cell.z) >> level) & 1) << 2);
@@ -139,6 +140,7 @@ void main(uint3 threadId : SV_DispatchThreadID)
             level = uint(firstbithigh(differ));
             tile = tiles[level];
             cell = next;
+            tCell = tLeave;
         }
     }
 

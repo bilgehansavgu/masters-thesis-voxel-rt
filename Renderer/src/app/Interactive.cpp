@@ -57,6 +57,7 @@ struct SceneRequest {
     std::size_t model = 0;       // index into the model list
     std::string encoding;        // empty: the default encoding (or the box field)
     std::uint32_t brickSize = 0; // 0: as in the voxel file
+    std::uint32_t leafSize = 0;  // 0: one primitive per brick
     bool operator==(const SceneRequest&) const = default;
 };
 
@@ -199,7 +200,7 @@ std::size_t findTracer(const std::vector<PanelFacts::Tracer>& tracers, const std
 }
 
 // --self-test: uses every control of the panel once, as a user can with the keys. It runs
-// "Quick timing", shows each view, then goes through the encodings, the brick sizes, the tracers,
+// "Quick timing", shows each view, then goes through the encodings, the brick sizes, the leaf sizes, the tracers,
 // the encoding switches, the ray orders, the camera presets and the models. At the end it sets
 // a scene far from the defaults and asks the caller to check "Copy as command" against it.
 // Between the models and that frame it imports a small mesh and checks that the window opens it.
@@ -215,6 +216,14 @@ public:
         steps_.push_back([](ControlPanel& panel) { panel.selectView(resolve::ShadingMode::Shaded); });
         steps_.insert(steps_.end(), facts.encodings.size(), [](ControlPanel& panel) { panel.selectNextEncoding(); });
         steps_.insert(steps_.end(), facts.brickSizes.size(), [](ControlPanel& panel) { panel.selectNextBrickSize(); });
+        // The leaf sizes of the encoding on screen: the first one below whole bricks for the ray
+        // walk below, the others after it, back to the leaf size of the start.
+        const std::size_t leafSizes =
+            facts.encodings.empty()
+                ? 0
+                : encoding::leafSizeChoices(facts.brickSize, facts.encodings.at(facts.encoding).splitsLeaves).size();
+        if (leafSizes > 1)
+            steps_.push_back([](ControlPanel& panel) { panel.selectNextLeafSize(); });
         // The structure overlay and the ray walk on the ray in the middle of the frame, for every
         // tracer (a tracer switch records the same pixel again), then off again.
         steps_.push_back([](ControlPanel& panel) { panel.showStructure(true); });
@@ -231,6 +240,8 @@ public:
         steps_.insert(steps_.end(), 64, [](ControlPanel& panel) { panel.previousRayStep(); });
         steps_.push_back([](ControlPanel& panel) { panel.stopInspecting(); });
         steps_.push_back([](ControlPanel& panel) { panel.showStructure(false); });
+        if (leafSizes > 1)
+            steps_.insert(steps_.end(), leafSizes - 1, [](ControlPanel& panel) { panel.selectNextLeafSize(); });
 
         // Every value of every encoding switch, then back to the first values.
         const encoding::EncodingChoices& choices = facts.encodingChoices;
@@ -321,7 +332,21 @@ public:
         });
         steps_.push_back([](ControlPanel& panel) { panel.toggleImageOnly(); });
         steps_.push_back([](ControlPanel& panel) { panel.toggleImageOnly(); });
+        // Vsync off and on again: the swapchain is built anew each time, while frames go on.
+        steps_.push_back([](ControlPanel& panel) { panel.setVsync(!panel.wantsVsync()); });
+        steps_.push_back([](ControlPanel& panel) { panel.setVsync(!panel.wantsVsync()); });
         steps_.push_back([](ControlPanel& panel) { panel.selectView(resolve::ShadingMode::Shaded); });
+        // Every tab of Measurements, each drawn for a frame. The Scene tab last, with this scene kept
+        // as the reference, so the model change below draws it with the reference column.
+        for (std::size_t tab = 0; tab < kMeasurementsTabs; ++tab)
+            steps_.push_back(
+                [tab](ControlPanel& panel) { panel.selectMeasurementsTab(static_cast<MeasurementsTab>(tab)); });
+        steps_.push_back([](ControlPanel& panel) {
+            panel.selectMeasurementsTab(MeasurementsTab::Scene);
+            panel.keepSceneReference();
+            if (!panel.hasSceneReference())
+                throw std::runtime_error("Keep as reference kept no numbers");
+        });
         // The next model of the list, and back.
         if (facts.models.size() > 1) {
             const std::size_t next = (facts.model + 1) % facts.models.size();
@@ -379,6 +404,7 @@ public:
                 [option](ControlPanel& panel) { panel.selectEncodingSetting(option.setting, option.values.back()); });
         }
         steps_.push_back([](ControlPanel& panel) { panel.selectNextBrickSize(); });
+        steps_.push_back([](ControlPanel& panel) { panel.selectNextLeafSize(); }); // if the encoding splits bricks
         steps_.push_back([](ControlPanel& panel) { panel.selectBookmark(1); });
         // Fixed ranges: an automatic range could change between the frame and its check.
         steps_.push_back([](ControlPanel& panel) { panel.setAutoRanges(false); });
@@ -509,6 +535,7 @@ int runInteractive(const Options& options)
         if (file.empty()) {
             request.encoding.clear();
             request.brickSize = 0;
+            request.leafSize = 0;
         }
         BuiltRequest result;
         if (!source || source->modelFile() != file) {
@@ -517,6 +544,7 @@ int runInteractive(const Options& options)
             sceneOptions.boxExample = file.empty();
             sceneOptions.encoding = request.encoding;
             sceneOptions.brickSize = request.brickSize;
+            sceneOptions.leafSize = request.leafSize;
             const auto start = std::chrono::steady_clock::now();
             source = std::make_shared<SceneSource>(sceneOptions);
             result.loadSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -525,11 +553,18 @@ int runInteractive(const Options& options)
                           : request.encoding.empty() ? source->initialEncoding()
                                                      : source->encodingIndex(request.encoding);
         const std::uint32_t brickSize = request.brickSize != 0 ? request.brickSize : source->initialBrickSize();
-        result.built = source->build(result.encoding, brickSize);
+        result.built = source->build(result.encoding, brickSize, request.leafSize);
+        result.built.analysis = source->analyze(result.built); // for Measurements, Scene
         result.request = request;
         result.request.brickSize = result.built.brickSize;
-        if (source->isVoxelModel())
-            result.request.encoding = source->encodings().at(result.encoding).name;
+        if (source->isVoxelModel()) {
+            const SceneSource::EncodingChoice& encoding = source->encodings().at(result.encoding);
+            result.request.encoding = encoding.name;
+            // The build accepted the leaf size; a leaf as large as the brick is the same scene as
+            // whole bricks, and the panel offers it as such (encoding::leafSizeChoices).
+            result.request.leafSize =
+                encoding::keptLeafSize(result.built.leafSize, result.built.brickSize, encoding.splitsLeaves);
+        }
         result.source = std::move(source);
         return result;
     };
@@ -555,23 +590,27 @@ int runInteractive(const Options& options)
         facts.models = models;
         facts.modelSummaries = summariesOf(models);
         facts.model = loaded.request.model;
-        if (loaded.loadSeconds)
-            modelLoadSeconds = *loaded.loadSeconds;
-        facts.loadMilliseconds = 1e3 * modelLoadSeconds;
+        // Kept only once the scene is active: after a failure, the time is that of the model on screen.
+        const double loadSeconds = loaded.loadSeconds.value_or(modelLoadSeconds);
+        facts.loadMilliseconds = 1e3 * loadSeconds;
         facts.importDirectory = importDirectory;
         for (const SceneSource::EncodingChoice& choice : loaded.source->encodings()) {
-            facts.encodings.push_back({choice.name, choice.description, choice.skipsEmptySpace, choice.skippingTwin});
+            facts.encodings.push_back(
+                {choice.name, choice.description, choice.skipsEmptySpace, choice.skippingTwin, choice.splitsLeaves});
         }
         facts.encoding = loaded.encoding;
         facts.encodingChoices = loaded.source->encodingChoices();
         facts.brickSizes = loaded.source->brickSizes();
         facts.brickSize = built.brickSize;
+        facts.leafSize = loaded.request.leafSize;
+        facts.brickCount = built.model ? built.model->bricks.size() : 0;
         facts.sceneName = built.scene.name;
         facts.sceneDetails = built.details;
         facts.sceneBounds = built.scene.bounds;
         facts.geometry.bounds = built.scene.primitiveBounds;
         facts.geometry.grid = built.scene.primitiveGrid;
         facts.geometry.brickSize = built.brickSize;
+        facts.geometry.leafSize = facts.leafSize;
         if (built.model) {
             // The ray walk reads the voxels of one brick at a time from the model in memory.
             facts.geometry.voxels = [model = built.model,
@@ -594,10 +633,17 @@ int runInteractive(const Options& options)
         facts.primitiveCount = active->gpuScene.primitiveCount;
         facts.voxelCount = built.voxels;
         for (const encoding::MemoryReport::Buffer& buffer : built.memory.buffers) {
-            facts.sceneBuffers.push_back({buffer.name, buffer.bytes});
+            facts.sceneBuffers.push_back({buffer.name, buffer.bytes, buffer.description});
         }
         facts.sceneBytes = active->gpuScene.memoryBytes();
         facts.encodeMilliseconds = 1e3 * built.encodeSeconds;
+        facts.encodingStatistics = encoding::statisticsTables(built.statistics);
+        facts.encodingAnalysis = encoding::statisticsTables(built.analysis);
+        if (built.model) {
+            const voxel::VoxelModel& model = *built.model;
+            facts.source = PanelFacts::ModelSource{model.source.mesh, model.source.triangles, model.source.rule,
+                                                   model.source.resolution, model.grid.size};
+        }
         facts.width = options.width;
         facts.height = options.height;
         facts.rayOrder = static_cast<std::uint32_t>(pipeline->batch().order);
@@ -618,6 +664,10 @@ int runInteractive(const Options& options)
                      [plugin](const tracing::DiagramInput& input) { return plugin->diagram(input); },
                      [plugin](const core::RayLogEntry& step) { return plugin->describeStructureStep(step); },
                      tracer->warpsFollowRayList()});
+                facts.tracers.back().scratchBytes = report.scratchBytes;
+                for (const gpu::ShaderStatistic& statistic : report.shaderStatistics)
+                    facts.tracers.back().shaderStatistics.push_back(
+                        {statistic.name, statistic.description, statistic.value});
                 active->tracers.push_back(std::move(tracer));
             } catch (const tracing::UnsupportedScene& reason) {
                 facts.skippedTracers.push_back(entry.name + ": " + reason.what());
@@ -626,6 +676,7 @@ int runInteractive(const Options& options)
         if (active->tracers.empty()) {
             throw std::runtime_error("No tracer can handle scene '" + built.scene.name + "'");
         }
+        modelLoadSeconds = loadSeconds;
         return active;
     };
 
@@ -643,7 +694,7 @@ int runInteractive(const Options& options)
     };
 
     PanelFacts facts;
-    SceneRequest loadedRequest{modelIndex(firstModel), options.encoding, options.brickSize};
+    SceneRequest loadedRequest{modelIndex(firstModel), options.encoding, options.brickSize, options.leafSize};
     std::shared_ptr<SceneSource> source;
     std::unique_ptr<ActiveScene> active;
     {
@@ -656,7 +707,7 @@ int runInteractive(const Options& options)
         std::printf("note: tracer not available for this scene: %s\n", skipped.c_str());
     }
 
-    Presenter presenter(context, window);
+    Presenter presenter(context, window, options.vsync);
     Gui gui(context, window, presenter.format(), presenter.imageCount());
     const std::size_t initialTracer = findTracer(facts.tracers, options.tracers, registry.defaultName());
     bool commandCheckDue = false;
@@ -671,9 +722,12 @@ int runInteractive(const Options& options)
     // ranges would replace it with the first frame's.
     if (options.scaleMaximum || options.distanceRange.size() == 2)
         panel.setAutoRanges(false);
+    panel.setVsync(options.vsync);
     if (options.inspect.size() == 2) {
         panel.inspectPixel(options.inspect[0], options.inspect[1]);
     }
+    if (!options.resultsFolder.empty())
+        panel.openResults(options.resultsFolder);
     // The self-test leaves the user's list of recent files and camera bookmarks alone.
     panel.useRecentFiles(options.selfTest ? RecentFiles{} : RecentFiles(RecentFiles::defaultStorage()));
     panel.useCameraBookmarks(options.selfTest ? CameraBookmarks{} : CameraBookmarks(CameraBookmarks::defaultStorage()));
@@ -713,6 +767,9 @@ int runInteractive(const Options& options)
 
     while (!window.shouldClose()) {
         window.pollEvents();
+        // Closed while minimised: pollEvents() returns with a window of size 0, which no frame can use.
+        if (window.shouldClose())
+            break;
 
         // The previous frame has finished on the GPU, so its timings can be read.
         if (presenter.waitForPreviousFrame()) {
@@ -779,6 +836,7 @@ int runInteractive(const Options& options)
             measured.tracers = {panel.tracerName()};
             measured.encoding = loadedRequest.encoding;
             measured.brickSize = loadedRequest.brickSize;
+            measured.leafSize = loadedRequest.leafSize;
             measured.rayOrder = static_cast<std::uint32_t>(pipeline->batch().order);
             active.reset();
             // Keep processing window events while the interactive renderer submits no GPU work.
@@ -823,16 +881,18 @@ int runInteractive(const Options& options)
                     if (boxFieldShown)
                         loadedRequest.model = models.size() - 1;
                 }
-                source = built.source;
                 active.reset();
                 PanelFacts newFacts;
                 active = activate(built, newFacts);
+                // Only now: if activate() throws, the old scene is built again from the old source,
+                // which still holds the old voxels even when an import wrote over their file.
+                source = built.source;
                 const bool otherModel = imported || built.request.model != loadedRequest.model;
                 loadedRequest = built.request;
                 panel.setFacts(std::move(newFacts));
                 if (otherModel) {
                     const auto [camera, preset] = startCameraOf(active->gpuScene.bounds, false);
-                    panel.resetCamera(camera, preset);
+                    panel.otherModelOpened(camera, preset);
                 }
             } catch (const voxel::Cancelled&) {
                 problem = "Import cancelled. No voxel file was written.";
@@ -881,7 +941,7 @@ int runInteractive(const Options& options)
 
         if (!loading) {
             const PanelFacts& shown = panel.facts();
-            SceneRequest wanted{panel.wantedModel(), {}, panel.wantedBrickSize()};
+            SceneRequest wanted{panel.wantedModel(), {}, panel.wantedBrickSize(), panel.wantedLeafSize()};
             if (!shown.encodings.empty())
                 wanted.encoding = shown.encodings.at(panel.wantedEncoding()).name;
             if (std::optional<MeshImportRequest> import = panel.takeImportRequest()) {
@@ -926,7 +986,7 @@ int runInteractive(const Options& options)
                     return result;
                 });
             } else if (wanted.model != loadedRequest.model || wanted.encoding != loadedRequest.encoding ||
-                       wanted.brickSize != loadedRequest.brickSize) {
+                       wanted.brickSize != loadedRequest.brickSize || wanted.leafSize != loadedRequest.leafSize) {
                 const std::filesystem::path file = models.at(wanted.model);
                 startLoading(
                     wanted.model != loadedRequest.model
@@ -956,7 +1016,14 @@ int runInteractive(const Options& options)
                                                        static_cast<tracing::RayOrder>(panel.wantedRayOrder()));
             panel.rayOrderChanged(static_cast<std::uint32_t>(pipeline->batch().order));
         }
+        // Vsync switched in the panel: a new swapchain. The previous frame has finished.
+        if (panel.wantsVsync() != presenter.vsyncWanted()) {
+            presenter.setVsync(panel.wantsVsync());
+            gui.swapchainRebuilt();
+        }
         const std::optional<VkCommandBuffer> cmd = presenter.beginFrame();
+        // Every frame: a rebuild put off while the window was minimised changes the mode later.
+        panel.presentModeChanged(presenter.waitsForVsync());
         if (!cmd) {
             gui.swapchainRebuilt();
             continue;
@@ -975,6 +1042,7 @@ int runInteractive(const Options& options)
         }
 
         const core::CameraFrame cameraFrame = panel.camera().frame(pipeline->aspectRatio());
+        context.collectGpuZones(*cmd);
         pipeline->begin(*cmd);
         pipeline->setLoggedRay(panel.loggedRay());
         pipeline->trace(*cmd, *active->tracers[panel.activeTracer()], cameraFrame, panel.countWork());

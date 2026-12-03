@@ -25,8 +25,8 @@ VkExtent2D extentOf(const Window& window)
 
 } // namespace
 
-Presenter::Presenter(const gpu::Context& context, Window& window)
-    : context_(context), window_(window), swapchain_(context, extentOf(window))
+Presenter::Presenter(const gpu::Context& context, Window& window, bool vsync)
+    : context_(context), window_(window), vsync_(vsync), swapchain_(context, extentOf(window), vsync)
 {
     const VkDevice device = context_.device();
 
@@ -68,6 +68,10 @@ bool Presenter::waitForPreviousFrame()
 
 std::optional<VkCommandBuffer> Presenter::beginFrame()
 {
+    if (rebuildPending_) {
+        rebuild();
+        return std::nullopt;
+    }
     const VkResult acquired = vkAcquireNextImageKHR(context_.device(), swapchain_.handle(), UINT64_MAX, imageAvailable_,
                                                     VK_NULL_HANDLE, &imageIndex_);
     if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -217,9 +221,23 @@ bool Presenter::present(gpu::StorageImage& image, PixelRect area, const Overlay&
 void Presenter::rebuild()
 {
     vkDeviceWaitIdle(context_.device());
-    swapchain_.recreate(extentOf(window_));
+    // A minimised window has no area, and a swapchain of size 0 is invalid
+    // (VUID-VkSwapchainCreateInfoKHR-imageExtent-01689): the rebuild waits for the next frame.
+    const VkExtent2D extent = extentOf(window_);
+    rebuildPending_ = extent.width == 0 || extent.height == 0;
+    if (rebuildPending_)
+        return;
+    swapchain_.recreate(extent, vsync_);
     destroyRenderFinishedSemaphores();
     createRenderFinishedSemaphores();
+}
+
+void Presenter::setVsync(bool vsync)
+{
+    if (vsync == vsync_)
+        return;
+    vsync_ = vsync;
+    rebuild();
 }
 
 void Presenter::createRenderFinishedSemaphores()

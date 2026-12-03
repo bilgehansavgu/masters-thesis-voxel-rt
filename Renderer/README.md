@@ -178,7 +178,9 @@ structure of the tracer at the **Cut height**: grid cells, octree cubes, BVH box
 level**, or the brick boxes that the GPU gets for its own tree, with their counts. **Pick a pixel**
 (or a right click without moving) records its ray on the GPU; the arrow keys step through its
 stages: the ray, the search (cells, cubes or boxes visited, in gold; for the hardware tracers only the bricks
-that the GPU handed over), the brick, the columns inside the brick, and the voxel it hit. **Side
+that the GPU handed over), the brick, the columns inside the brick, and the voxel it hit. Until
+the brick, **Cut along the ray** draws the structure flat in the vertical plane that holds the
+ray: the ray runs from left to right, and each step of the search lights up in that plane. **Side
 view** (key V) shows the ray from the side. Another tracer records the same pixel again and shows
 the work of both. **Ray log** lists every recorded step. Lines behind the model are drawn faint:
 the window reads the distance to the surface of each pixel once each time the camera stops.
@@ -188,23 +190,37 @@ the window reads the distance to the surface of each pixel once each time the ca
 - *Timing*: quick live timing of every tracer at this camera (key M) and the stages of the frame
   on screen. Window numbers, not thesis numbers.
 - *Work per ray*: the work of the rays in the frame, with a work view on: the mean over all rays
-  and over the rays with a hit, the 99th percentile, the most, and the warp use (the work of all
-  rays divided by the work their warps were busy for; 100 % means no ray waited for another). The
-  arrow of a row opens the inspector on the ray with the most. A click on a row shows its
-  histogram: rays per count, one bar per power of two, rays with and without a hit stacked, the
-  height on a log scale.
+  and over the rays with a hit, the 50th, 90th and 99th percentile, the most, and the warp use
+  (the work of all rays divided by the work their warps were busy for; 100 % means no ray waited
+  for another). Below: the share of the hits by cell kind, and of the rays by the largest mipmap
+  square skipped. The arrow of a row opens the inspector on the ray with the most. A click on a
+  row shows its histogram: rays per count, one bar per power of two, rays with and without a hit
+  stacked, the height on a log scale.
 - *Compare view*: the benchmark protocol twice at the current camera (mipmap off/on, or a second
   tracer) on one frozen buffer of camera rays. Both runs get the same rays, and the hits are
-  compared with the rule of the agreement test. Both results files are saved together. **Show**
-  restores the camera, tracer and encoding of a row. The command line benchmark accepts
+  compared with the rule of the agreement test, in a table: both hit, both miss, hit vs miss,
+  distance, face, touching, largest relative error. Both results files are saved together.
+  **Show** restores the camera, tracer and encoding of a row. The command line benchmark accepts
   `--fixed-view` for a stationary camera; its default camera path is a full orbit.
+- *Scene*: the model (file, mesh, triangles, voxelization rule, grid, voxels), the encoded scene
+  (bricks, fill, memory, bits per voxel) and every table of the encoding's statistics and
+  analysis, the same numbers as `thesis_model report`, with the share of each part. **Keep as
+  reference** keeps these numbers as a column; open another model, encoding or brick size to see
+  the change, e.g. `lucy-2048` against `lucy-2048-conservative`.
+- *Tracers*: per tracer the memory of its search structure, the scratch memory and time of its
+  build, and the shader statistics the driver reports (e.g. registers).
 - *Memory*: every buffer of the scene, and the size of each encoding at this brick size.
 - *Command*: the `thesis_renderer` command that makes the frame on screen (screenshot) or measures
   its scene (benchmark: an orbit at a camera preset, else a fixed view at this camera), with
   buttons that copy them.
 
 The **status bar** at the bottom always shows the model, the encoding settings, the brick size,
-the ray order, the camera, the tracer, the view and the trace time.
+the leaf size, the ray order, the camera, the tracer, the view, the trace time and whether vsync is on.
+
+Times in the window need **vsync off** (Settings, Output, or `--no-vsync`). With vsync the GPU
+idles between frames and drops its clock (about 800 instead of 2520 MHz on the RTX 4070 Laptop),
+by a different amount for each tracer, so Quick timing can rank the tracers wrongly. With vsync
+off the clock stays at the benchmark's. Thesis numbers still come from `--benchmark`.
 
 Mouse and keys in the window:
 
@@ -217,6 +233,7 @@ Mouse and keys in the window:
 | S | Show the search structure |
 | Tab / E | Next tracer / next encoding |
 | B, Shift+B | Next / previous brick size |
+| L, Shift+L | Next / previous leaf size (whole brick, then the powers of two below the brick size) |
 | 1-9, 0, -, =, C | View (next table) |
 | M | Quick timing of every tracer at this camera |
 | R | Reset the camera |
@@ -227,7 +244,7 @@ Mouse and keys in the window:
 |---|---|
 | 1 | Lit with the stored normal of the voxel (a box has none and gets the normal of its face) |
 | 2 | Distance |
-| 3 | Primitive id (for a voxel model: one colour per brick) |
+| 3 | Primitive id (for a voxel model: one colour per brick, or per leaf box with leaves) |
 | 4 | Stored normal as colour |
 | 5 | Lit with the face of the voxel cube: shows the voxels |
 | 6, 7, 8 | Work of each ray: cells visited, primitives tested, runs tested |

@@ -4,6 +4,7 @@
 
 #include "thesis/core/GpuTypes.h"
 #include "thesis/core/Scene.h"
+#include "thesis/tracing/CutPlane.h"
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -18,12 +19,12 @@
 
 namespace thesis::tracing {
 
-// A rectangle of a horizontal cut through a search structure, in x and z.
+// A rectangle of a cut through a search structure, in the coordinates (u, v) of the cut plane.
 struct CutRect {
     enum class Kind {
         Empty, // empty space the structure holds as one piece (an octree cube that is not divided)
-        Full,  // a piece that holds a brick, or the box of one brick
-        Group, // a box around a group of bricks
+        Full,  // a piece that holds a primitive, or the box of one primitive
+        Group, // a box around a group of primitives
         Line,  // legend only: the lines of StructureCut::gridLines
     };
     glm::vec2 lo{0.0f};
@@ -31,15 +32,15 @@ struct CutRect {
     Kind kind = Kind::Full;
 };
 
-// Lines of a regular grid in the cut: count.x + 1 lines along z and count.y + 1 lines along x.
+// The lines between the cells of a grid in the cut: at each u a line from v.front() to v.back(),
+// and at each v a line from u.front() to u.back().
 struct CutGridLines {
-    glm::vec2 origin{0.0f};   // x and z
-    glm::vec2 cellSize{0.0f}; // x and z
-    glm::uvec2 count{0};      // cells along x and z
+    std::vector<float> u;
+    std::vector<float> v;
 };
 
-// A horizontal cut through the search structure at one height, as plain shapes. The window draws
-// them and needs no knowledge of the structure.
+// A cut through the search structure in one plane, as plain shapes. The window draws them and
+// needs no knowledge of the structure.
 struct StructureCut {
     std::vector<CutRect> rects;
     std::optional<CutGridLines> gridLines;
@@ -63,8 +64,10 @@ struct DiagramDetail {
 struct WalkStep {
     std::string label;
     std::vector<core::Aabb> boxes; // what the step looked at, drawn on the model
-    std::optional<float> t;        // where the step enters along the ray
-    bool positive = false;         // the step leads to a brick (or enters a box)
+    // Where the step begins along the ray, as the shader logged it (tracing::structureStepDistance):
+    // a distance whose point lies in `boxes`. None if the ray does not enter them.
+    std::optional<float> t;
+    bool positive = false; // the step leads to a primitive (or enters a box)
 };
 
 // How a ray walk through this structure is described in the window.
@@ -84,24 +87,40 @@ public:
 
     // The extra control of the cut, if the structure has one.
     [[nodiscard]] virtual std::optional<DiagramDetail> detail() const { return std::nullopt; }
-    // The cut at height y; `detail` is the value of detail(), or 0.
-    [[nodiscard]] virtual StructureCut cut(float y, int detail) const = 0;
+    // The cut through `plane`; `detail` is the value of detail(), or 0.
+    [[nodiscard]] virtual StructureCut cut(const CutPlane& plane, int detail) const = 0;
 
     [[nodiscard]] virtual WalkText walkText() const = 0;
     // Called before the steps of a new ray.
     virtual void beginWalk() {}
     // steps[i] as a step through the structure, or none if it is not one of the structure's own
     // events (primitive tests and hits are described by the caller). The steps after i may be
-    // read to tell what the step led to. `closest` is the closest hit found before steps[i].
-    [[nodiscard]] virtual std::optional<WalkStep> walkStep(std::span<const core::RayLogEntry> steps, std::size_t i,
-                                                           glm::vec3 origin, glm::vec3 direction, float closest) = 0;
+    // read to tell what the step led to.
+    [[nodiscard]] virtual std::optional<WalkStep> walkStep(std::span<const core::RayLogEntry> steps, std::size_t i) = 0;
 };
+
+// What one primitive of the scene is, for the words of a diagram.
+enum class PrimitiveShape {
+    Box,   // a plain box, no voxel model (the box field)
+    Brick, // the box around the voxels of one brick
+    Leaf,  // the box around the voxels of one cube of a brick (a brick cut into leaves)
+};
+
+// How texts name one primitive of a shape, e.g. "leaf box" and "leaf boxes".
+struct PrimitiveWords {
+    std::string one;
+    std::string many;
+};
+[[nodiscard]] PrimitiveWords primitiveWords(PrimitiveShape shape);
 
 // What a tracer needs to build its diagram: the scene as the tracer sees it.
 struct DiagramInput {
     std::span<const core::Aabb> primitiveBounds;
     core::Bounds bounds;
     std::optional<core::RegularGrid> primitiveGrid;
+    // The texts of the diagram name the primitives by this shape (primitiveWords). It changes no
+    // geometry: the structure is built from the boxes alone.
+    PrimitiveShape shape = PrimitiveShape::Brick;
 };
 
 // The kind of ray log event that follows steps[i], skipping events inside a brick test, and its

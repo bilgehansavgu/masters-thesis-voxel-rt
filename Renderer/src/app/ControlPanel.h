@@ -8,6 +8,7 @@
 #include "thesis/tracing/RayLog.h"
 
 #include "thesis/encoding/Encoding.h"
+#include "thesis/encoding/StatisticsTable.h"
 #include "thesis/metrics/RayWorkSummary.h"
 #include "thesis/voxel/MeshImport.h"
 #include "thesis/voxel/VoxelFile.h"
@@ -18,6 +19,7 @@
 #include "Letterbox.h"
 #include "RayLogText.h"
 #include "RecentFiles.h"
+#include "ResultsChart.h"
 #include "StructureView.h"
 #include "ViewComparison.h"
 #include "WindowCommand.h"
@@ -42,6 +44,12 @@ using metrics::WorkCounter;
 // Facts the panel shows. They change only when the scene is rebuilt (another encoding or
 // another brick size).
 struct PanelFacts {
+    // One number of gpu::ShaderStatistic, as plain data.
+    struct ShaderFigure {
+        std::string name;
+        std::string description;
+        double value = 0.0;
+    };
     struct Tracer {
         std::string name;
         std::string description;   // one line, from the tracer registry
@@ -58,16 +66,29 @@ struct PanelFacts {
         DiagramFactory diagram;         // the search structure for the Explore tab; empty or null: none
         StructureStepText describeStep; // a ray log step through the search structure in words
         bool warpsFollowRays = true;    // ray i runs on thread i (tracing::ITracer::warpsFollowRayList)
+        std::uint64_t scratchBytes = 0; // temporary memory of the build (tracing::PrepareReport)
+        // What the driver made of the timed shader, e.g. its register count (tracing::PrepareReport).
+        std::vector<ShaderFigure> shaderStatistics;
+    };
+    // Where the voxel model came from (voxel::VoxelSource) and its grid.
+    struct ModelSource {
+        std::string mesh;
+        std::uint64_t triangles = 0;
+        std::string rule;
+        std::uint32_t resolution = 0;
+        glm::uvec3 grid{0};
     };
     struct Encoding {
         std::string name;
         std::string description;      // one line, from the encoding registry
         bool skipsEmptySpace = false; // the brick test skips empty space (min/max mipmap)
         std::string skippingTwin;     // the same bricks with skipping the other way; empty: none
+        bool splitsLeaves = false;    // can cut a brick into leaves (encoding::IEncoding::splitsLeaves)
     };
     struct SceneBuffer {
         std::string name;
         std::uint64_t bytes = 0;
+        std::string description;
     };
     // The scenes to choose from: every voxel file of the model folder and the files opened since
     // the start, then the box field (an empty path).
@@ -85,17 +106,23 @@ struct PanelFacts {
     encoding::EncodingChoices encodingChoices{{}}; // the settings of each encoding, and the switches
     std::vector<std::uint32_t> brickSizes;         // empty: the scene has no bricks
     std::uint32_t brickSize = 0;                   // the brick size of this scene
+    std::uint32_t leafSize = 0;                    // of this scene; 0: one primitive per brick
     std::string sceneName;
     std::string sceneDetails;
     LessonGeometry geometry;
     core::Bounds sceneBounds;
     // Writes the thesis_renderer command that reproduces a window state (WindowCommand.h).
     std::function<std::string(const WindowState&, CommandForm)> command;
-    std::uint32_t primitiveCount = 0;
-    std::uint64_t voxelCount = 0; // 0: the scene has no voxels
+    std::uint32_t primitiveCount = 0; // boxes the search structures see: one per brick, or per leaf
+    std::uint64_t brickCount = 0;     // bricks that hold a voxel; 0: the scene has no bricks
+    std::uint64_t voxelCount = 0;     // 0: the scene has no voxels
     std::vector<SceneBuffer> sceneBuffers;
     std::uint64_t sceneBytes = 0;
     double encodeMilliseconds = 0.0;
+    std::optional<ModelSource> source; // none for the box field
+    // EncodedModel::statistics and IEncoding::analyze of the scene, as tables.
+    std::vector<encoding::StatisticsTable> encodingStatistics;
+    std::vector<encoding::StatisticsTable> encodingAnalysis;
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     std::uint32_t rayOrder = 0; // where the ray of a pixel is in the ray list: THESIS_RAY_ORDER_*
@@ -127,6 +154,10 @@ struct SaveImageRequest {
     }
 };
 
+// The tabs of the Measurements window, in their order.
+enum class MeasurementsTab { Timing, WorkPerRay, CompareView, Scene, Tracers, Memory, Command, Results };
+inline constexpr std::size_t kMeasurementsTabs = 8;
+
 // The windows around the image that can fold away, to give the image the room.
 enum class PanelWindow : std::size_t { Settings, Inspector, Measurements };
 inline constexpr std::size_t kPanelWindows = 3;
@@ -153,9 +184,9 @@ struct ModelListRequest {
 // around the image (one file each):
 //
 //   Settings      left. The settings in the order a ray meets them: Scene (model), Encoding
-//                 (layout, mipmap, brick size), Rays (ray order, camera), Search (tracer), Output
-//                 (view, colour scale, light). A change of model, encoding, brick size or ray
-//                 order rebuilds the scene: the caller does that when wanted*() differ from the
+//                 (layout, mipmap, brick size, leaf size), Rays (ray order, camera), Search
+//                 (tracer), Output (view, colour scale, light). A change of model, encoding, brick
+//                 size, leaf size or ray order rebuilds the scene: the caller does that when wanted*() differ from the
 //                 scene it has, and then calls setFacts().
 //   Inspector     right. A right click on the image (without moving the mouse) picks one ray:
 //                 its walk in stages (RayLesson), a cut through the search structure of the
@@ -165,7 +196,9 @@ struct ModelListRequest {
 //                 seconds (see Benchmark.cpp), so the panel keeps track of how long each shader
 //                 has run, lets a new shader run that long first, and marks a time from a new
 //                 shader. Also: the average work of a ray, the comparison at a fixed view, the
-//                 memory of the scene, and the command that reproduces the frame.
+//                 numbers of the model and its encoding (beside a kept reference scene), the
+//                 build of each tracer, the memory of the scene, and the command that
+//                 reproduces the frame.
 //   Status bar    one line at the bottom with every setting of the frame on screen.
 //
 // The times in the panel are live numbers of the window. They are for looking, not for the
@@ -191,8 +224,10 @@ public:
     // tracers are new objects, so their hooks (diagram, describeStep) must come from `facts`; the
     // inspected ray, the times and the views stay. Falls back to setFacts() if the tracers differ.
     void sceneRebuilt(PanelFacts facts);
-    // A new start camera, after another model was opened. The camera goes there.
-    void resetCamera(const core::OrbitCamera& initialCamera, std::optional<std::array<float, 3>> initialPreset);
+    // After another model was opened, after setFacts(): the camera goes to the start camera of the
+    // new model, and what the panel knew of the old model goes (the sizes of its encodings, the
+    // comparison of a view).
+    void otherModelOpened(const core::OrbitCamera& initialCamera, std::optional<std::array<float, 3>> initialPreset);
     // While the caller builds a scene: what it does, for the status bar ("Loading lucy-8192.voxels").
     // Empty: nothing is being built. While it is set, the choices of the scene wait.
     void setLoading(std::string what)
@@ -219,12 +254,20 @@ public:
     }
     // The frame pipeline was rebuilt for another ray order (THESIS_RAY_ORDER_*).
     void rayOrderChanged(std::uint32_t order);
+    // Vsync on or off (Settings, Output). The caller rebuilds the swapchain when wantsVsync()
+    // differs from what it has, then calls presentModeChanged().
+    void setVsync(bool on);
+    [[nodiscard]] bool wantsVsync() const { return wantedVsync_; }
+    // What the swapchain got: true if presentation waits for the display. The times taken with
+    // the other pacing ran at another GPU clock, so they go.
+    void presentModeChanged(bool waitsForVsync);
     // The scene the user asked for could not be built: the choices go back to the scene on screen.
     void dropSceneChange()
     {
         wantedModel_ = facts_.model;
         wantedEncoding_ = facts_.encoding;
         wantedBrickSize_ = facts_.brickSize;
+        wantedLeafSize_ = facts_.leafSize;
     }
     [[nodiscard]] const PanelFacts& facts() const { return facts_; }
     // The scene that the user asked for could not be built. The panel shows `message` until the
@@ -244,11 +287,12 @@ public:
     std::optional<std::filesystem::path> takeOpenRequest() { return std::exchange(openRequest_, std::nullopt); }
     // Asks the caller to take a voxel file out of the model list (and to recycle it, for
     // Action::Recycle). Ignored for the model on screen, and while a scene is built or a
-    // measurement runs. The file also leaves the list of recent files.
+    // measurement runs.
     void requestModelListChange(ModelListRequest request);
     std::optional<ModelListRequest> takeModelListRequest() { return std::exchange(modelListRequest_, std::nullopt); }
     // The caller changed the model list without building another scene: the new list, the header
-    // of each file, and the index of the model on screen in it.
+    // of each file, and the index of the model on screen in it. A file that left the list also
+    // leaves the list of recent files.
     void setModelList(std::vector<std::filesystem::path> models,
                       std::vector<std::optional<voxel::VoxelFileSummary>> summaries, std::size_t model);
     void showComparison(ViewComparison result);
@@ -259,6 +303,10 @@ public:
     void selectTracer(std::size_t index); // index into PanelFacts::tracers
     void selectNextEncoding(int step = 1);
     void selectNextBrickSize(int step = 1);
+    // The next of the leaf sizes that the wanted encoding and brick size offer (encoding::leafSizeChoices).
+    void selectNextLeafSize(int step = 1);
+    // `size` must be one of those leaf sizes; 0: one primitive per brick.
+    void selectLeafSize(std::uint32_t size);
     void selectModel(std::size_t index);
     // Sets one encoding switch (EncodingChoices::Switch) to one of its values.
     void selectEncodingSetting(const std::string& setting, const std::string& value);
@@ -272,6 +320,18 @@ public:
     [[nodiscard]] const CameraBookmarks& bookmarks() const { return bookmarks_; }
     // Puts the command that reproduces the frame on screen on the clipboard.
     void copyCommand(CommandForm form);
+    // Brings a tab of the Measurements window to the front in the next frame.
+    void selectMeasurementsTab(MeasurementsTab tab) { wantedTab_ = tab; }
+    // Measurements, Results: the chart of the results files in `folder`, brought to the front.
+    void openResults(const std::filesystem::path& folder)
+    {
+        results_.open(folder);
+        wantedTab_ = MeasurementsTab::Results;
+    }
+    // "Keep as reference" in Measurements, Scene: the numbers of the scene on screen become the
+    // column that the next scenes are compared with.
+    void keepSceneReference();
+    [[nodiscard]] bool hasSceneReference() const { return sceneReference_.has_value(); }
     void selectView(resolve::ShadingMode mode);
     // Count views: each pixel shows the largest count of its warp. Ignored for a tracer whose
     // warps do not follow the ray list.
@@ -333,14 +393,17 @@ public:
     {
         return !loading_.empty() || importRequest_ || openRequest_ || modelListRequest_ ||
                wantedModel_ != facts_.model || wantedEncoding_ != facts_.encoding ||
-               wantedBrickSize_ != facts_.brickSize || wantedRayOrder_ != facts_.rayOrder;
+               wantedBrickSize_ != facts_.brickSize || wantedLeafSize_ != facts_.leafSize ||
+               wantedRayOrder_ != facts_.rayOrder;
     }
 
     [[nodiscard]] std::size_t activeTracer() const { return activeTracer_; }
-    // The scene that the user wants: model (index into PanelFacts::models), encoding, brick size, ray order.
+    // The scene that the user wants: model (index into PanelFacts::models), encoding, brick size,
+    // leaf size, ray order.
     [[nodiscard]] std::size_t wantedModel() const { return wantedModel_; }
     [[nodiscard]] std::size_t wantedEncoding() const { return wantedEncoding_; }
     [[nodiscard]] std::uint32_t wantedBrickSize() const { return wantedBrickSize_; }
+    [[nodiscard]] std::uint32_t wantedLeafSize() const { return wantedLeafSize_; }
     [[nodiscard]] std::uint32_t wantedRayOrder() const { return wantedRayOrder_; }
     // What the frame on screen is made of: the input of "Copy as command".
     [[nodiscard]] WindowState windowState() const;
@@ -376,6 +439,10 @@ public:
     // The driver runs a shader slower for about 5 seconds after its first use (Benchmark.cpp has
     // the details). A shader that ran for less than this time is "new": its time is too high.
     static constexpr double kNewShaderSeconds = 7.0;
+    // Of a longer gap between two frames, only this much counts as use of the shader: no frame
+    // runs while a file dialog is open or the window is minimised. A frame that really takes
+    // longer counts too little, so a shader stays "new" longer, never shorter.
+    static constexpr double kLongestCountedFrameSeconds = 0.25;
 
 private:
     struct Smoothed {
@@ -425,6 +492,8 @@ private:
     [[nodiscard]] double& shaderSeconds(std::size_t tracer);
     [[nodiscard]] bool shaderIsNew(std::size_t tracer);
     void rememberEncodingSize();
+    // "bricks of 32" or "bricks of 32, leaves of 8": what the sizes of the encodings depend on.
+    [[nodiscard]] std::string bricksText() const;
     [[nodiscard]] std::optional<double> floorMilliseconds() const;
     void moveLight(float azimuthRadians, float elevationRadians); // turns the light, angles in radians
     // The label of a tracer for people (its name if the tracer is not in this scene).
@@ -450,8 +519,10 @@ private:
     void drawImportEstimate(const std::filesystem::path& mesh);
     void drawLoadingProgress(); // progress bar and Cancel of the work on the worker thread
     void drawEncodingSettings();
+    void drawLeafSizeSetting(bool locked); // inside Encoding, under Brick size
     void drawRaySettings();
     void drawSearchSettings();
+    void drawTracerTooltip(const PanelFacts::Tracer& tracer) const;
     void drawOutputSettings();
     void drawLight();       // light sliders for the lit views
     void drawLightSphere(); // the light on a sphere seen from the camera; click to place the light
@@ -472,8 +543,11 @@ private:
     void drawTiming();
     void drawWorkSummary();
     void drawComparison();
+    void drawScene();       // the model, the encoded scene and the statistics of the encoding
+    void drawTracerFacts(); // memory, build and shader statistics of each tracer
     void drawMemory();
     void drawCommand();
+    void drawResults() { results_.draw(); }
     // ControlPanelStatusBar.cpp: one line under everything.
     void drawStatusBar();
 
@@ -484,6 +558,11 @@ private:
     // Remembers the view's colour scale and takes the one of `mode` (each count view keeps its own).
     void switchScale(resolve::ShadingMode mode);
     void tellUser(std::string message); // one line in the status bar for a few seconds
+    // After the wanted encoding or brick size changed: a leaf size they do not offer goes back to
+    // whole bricks (encoding::keptLeafSize), and the status bar says so.
+    void keepLeafSizeValid();
+    // The leaf sizes the wanted encoding and brick size offer.
+    [[nodiscard]] std::vector<std::uint32_t> wantedLeafSizeChoices() const;
 
     CameraBookmarks bookmarks_;
     std::optional<std::string> bookmark_; // the bookmark the camera stands at, until it moves
@@ -523,12 +602,26 @@ private:
     bool cancelRequest_ = false;
     std::optional<ViewComparison> result_;
     std::uint32_t resultBrickSize_ = 0;
+    std::uint32_t resultLeafSize_ = 0;
+    // "Keep as reference" in Measurements, Scene: the numbers of an earlier scene, by
+    // "<section>/<row>", shown beside those of the scene on screen.
+    struct SceneReference {
+        struct Value {
+            std::optional<double> number; // none: a row of text, e.g. the voxelization rule
+            std::string text;             // as the row read then
+        };
+        std::string label; // which scene: model, encoding, brick size
+        std::map<std::string, Value> values;
+    };
+    std::optional<SceneReference> sceneReference_;
+    std::optional<MeasurementsTab> wantedTab_; // selectMeasurementsTab(), until the next frame shows it
     bool layoutBuilt_ = false;
     // The image area (the central node of the dock layout), in ImGui coordinates.
     ImVec2 imageMin_{0.0f, 0.0f};
     ImVec2 imageMax_{0.0f, 0.0f};
 
     StructureView structure_;
+    ResultsChart results_; // Measurements, Results
     PanelFacts facts_;
     core::OrbitCamera initialCamera_;
     std::optional<std::array<float, 3>> initialPreset_;
@@ -540,7 +633,10 @@ private:
     std::size_t wantedModel_;
     std::size_t wantedEncoding_;
     std::uint32_t wantedBrickSize_;
+    std::uint32_t wantedLeafSize_;
     std::uint32_t wantedRayOrder_;
+    bool wantedVsync_ = true;
+    bool vsyncWaits_ = true; // what the swapchain has (presentModeChanged)
     std::string loading_;
     std::string copiedCommand_; // the command last put on the clipboard, shown below the buttons
     std::string problem_;
@@ -549,6 +645,7 @@ private:
     std::vector<TraceTime> traceTimes_;                      // one for each tracer of facts_
     std::vector<std::optional<EncodingSize>> encodingSizes_; // one for each encoding of facts_
     std::uint32_t encodingSizesBrickSize_ = 0;               // the brick size that encodingSizes_ belong to
+    std::uint32_t encodingSizesLeafSize_ = 0;                // and the leaf size
     // Seconds of use for each shader, by "<tracer>/<encoding>". A shader is the same program
     // for every brick size, and the driver keeps it when the scene is built again.
     std::map<std::string, double> shaderSeconds_;

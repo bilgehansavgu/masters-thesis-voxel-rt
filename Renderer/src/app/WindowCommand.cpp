@@ -18,6 +18,7 @@ Options optionsFor(const Options& start, const WindowState& state, CommandForm f
     options.boxExample = state.model.empty();
     options.encoding = state.encoding;
     options.brickSize = state.brickSize;
+    options.leafSize = state.leafSize;
     options.tracers = {state.tracer};
     options.rayOrder = state.rayOrder;
 

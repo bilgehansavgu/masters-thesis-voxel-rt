@@ -68,10 +68,11 @@ void main(uint3 threadId : SV_DispatchThreadID)
         }
 
         const uint maxCells = gParams.gridSize.x + gParams.gridSize.y + gParams.gridSize.z;
+        float tCell = tEnter; // where the ray enters the current cell
         for (uint visited = 0; visited < maxCells; ++visited)
         {
             // Ray log structure step: a, b, c = the cell (x, y, z) (GridTracer::describeStructureStep).
-            closest.work.structureStep(uint(cell.x), uint(cell.y), uint(cell.z), 0);
+            closest.work.structureStep(uint(cell.x), uint(cell.y), uint(cell.z), 0, tCell);
             const uint index = uint(cell.x) + gParams.gridSize.x * (uint(cell.y) + gParams.gridSize.y * uint(cell.z));
             const uint end = gGridCells[index + 1];
             for (uint item = gGridCells[index]; item < end; ++item)
@@ -88,6 +89,7 @@ void main(uint3 threadId : SV_DispatchThreadID)
             if (cell[axis] < 0 || cell[axis] > last[axis])
                 break;
             tNext[axis] += tDelta[axis];
+            tCell = tLeave;
         }
     }
 

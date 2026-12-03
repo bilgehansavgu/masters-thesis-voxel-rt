@@ -45,8 +45,9 @@ void ControlPanel::drawStatusBar()
         const std::filesystem::path& model = facts_.models.at(facts_.model);
         std::string text = model.empty() ? std::string("box field") : utf8(model.filename());
         if (!facts_.encodings.empty()) {
-            text +=
-                "   " + facts_.encodingChoices.describe(facts_.encoding) + std::format("   Brick {}", facts_.brickSize);
+            text += "   " + facts_.encodingChoices.describe(facts_.encoding) +
+                    std::format("   Brick {}   Leaf {}", facts_.brickSize,
+                                facts_.leafSize == 0 ? std::string("whole brick") : std::to_string(facts_.leafSize));
         }
         text += std::format("   Rays {} {}x{}   Camera {}   {}",
                             facts_.rayOrder == THESIS_RAY_ORDER_TILES ? "tiles" : "rows", facts_.width, facts_.height,
@@ -56,7 +57,8 @@ void ControlPanel::drawStatusBar()
             text += std::format(" | B {}", tracerLabel(facts_.tracers.at(*right).name));
         text += std::format("   {}{}", resolve::kShadingModeNames.at(static_cast<std::size_t>(shading_.mode)),
                             resolve::showsCount(shading_.mode) && shading().warpSize > 0 ? ", warp maximum" : "");
-        text += std::format("   Trace {:.3f} ms{}", traceMs_.value, lastFrameCounted_ ? " (counting)" : "");
+        text += std::format("   Trace {:.3f} ms{}   {}", traceMs_.value, lastFrameCounted_ ? " (counting)" : "",
+                            vsyncWaits_ ? "vsync" : "no vsync");
         const bool noticeShown =
             !notice_.empty() && std::chrono::steady_clock::now() - noticeTime_ < std::chrono::seconds(4);
         if (!loading_.empty()) {

@@ -59,10 +59,12 @@ void main(uint3 threadId : SV_DispatchThreadID)
     stackNode[0] = 0;
     stackEntry[0] = kNever;
 
-    // Ray log structure step: a = the index of the node (BvhTracer::describeStructureStep).
-    closest.work.structureStep(0, 0, 0, 0);
     BvhNode node = gBvhNodes[0];
-    bool walking = boxEntry(ray.origin, inverseDirection, node.lo, node.hi, ray.tMin, closest.t) < kNever;
+    const float rootEntry = boxEntry(ray.origin, inverseDirection, node.lo, node.hi, ray.tMin, closest.t);
+    // Ray log structure step: a = the index of the node, t = where the ray enters its box
+    // (BvhTracer::describeStructureStep).
+    closest.work.structureStep(0, 0, 0, 0, rootEntry);
+    bool walking = rootEntry < kNever;
 
     while (walking)
     {
@@ -74,12 +76,12 @@ void main(uint3 threadId : SV_DispatchThreadID)
         }
         else
         {
-            closest.work.structureStep(node.child, 0, 0, 0);
-            closest.work.structureStep(node.child + 1, 0, 0, 0);
             const BvhNode first = gBvhNodes[node.child];
             const BvhNode second = gBvhNodes[node.child + 1];
             const float entryFirst = boxEntry(ray.origin, inverseDirection, first.lo, first.hi, ray.tMin, closest.t);
             const float entrySecond = boxEntry(ray.origin, inverseDirection, second.lo, second.hi, ray.tMin, closest.t);
+            closest.work.structureStep(node.child, 0, 0, 0, entryFirst);
+            closest.work.structureStep(node.child + 1, 0, 0, 0, entrySecond);
             if (entryFirst == kNever && entrySecond == kNever)
             {
                 takeFromStack = true;
@@ -112,7 +114,7 @@ void main(uint3 threadId : SV_DispatchThreadID)
                 // A box that begins behind the closest hit cannot hold a closer one.
                 if (stackEntry[stackSize] < closest.t)
                 {
-                    closest.work.structureStep(stackNode[stackSize], 0, 0, 0);
+                    closest.work.structureStep(stackNode[stackSize], 0, 0, 0, stackEntry[stackSize]);
                     node = gBvhNodes[stackNode[stackSize]];
                     walking = true;
                     break;

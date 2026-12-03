@@ -25,11 +25,13 @@ struct BuiltScene {
     core::Scene scene;
     std::string encoding;        // empty: the scene is not an encoded voxel model (the box field)
     std::uint32_t brickSize = 0; // voxels along one side of a brick; 0 for the box field
+    std::uint32_t leafSize = 0;  // as asked for (--leaf-size); 0: one primitive per brick (or the box field)
     std::string details;         // one line for people, e.g. the size of the voxel grid
     std::uint64_t voxels = 0;
     encoding::MemoryReport memory; // size of every buffer
     double encodeSeconds = 0.0;
     nlohmann::json statistics;                // what the encoding reports about its data; null without encoding
+    nlohmann::json analysis;                  // IEncoding::analyze; null until SceneSource::analyze fills it
     std::vector<encoding::BrickPlace> bricks; // the brick of each primitive; empty for the box field
     // The voxel model in bricks of `brickSize`, null for the box field. Shared, so the window can
     // read its bricks while the source builds the next scene on another thread.
@@ -47,6 +49,7 @@ public:
         std::string description;
         bool skipsEmptySpace = false; // see encoding::IEncoding
         std::string skippingTwin;
+        bool splitsLeaves = false; // encoding::IEncoding::splitsLeaves
     };
 
     explicit SceneSource(const Options& options);
@@ -66,12 +69,18 @@ public:
     [[nodiscard]] const std::vector<std::uint32_t>& brickSizes() const { return brickSizes_; }
     // The brick size named by --brick-size, or else the brick size of the voxel file.
     [[nodiscard]] std::uint32_t initialBrickSize() const { return initialBrickSize_; }
+    // The leaf size named by --leaf-size; 0: one primitive per brick.
+    [[nodiscard]] std::uint32_t initialLeafSize() const { return initialLeafSize_; }
 
-    // `encoding` is an index into encodings() and `brickSize` one of brickSizes(). Both are
-    // ignored for the box field.
-    [[nodiscard]] BuiltScene build(std::size_t encoding, std::uint32_t brickSize);
+    // `encoding` is an index into encodings(), `brickSize` one of brickSizes() and `leafSize` one
+    // of encoding::leafSizeChoices() (encoding::EncodeOptions::leafSize). All are ignored for the
+    // box field. Throws std::invalid_argument for a leaf size the encoding cannot make.
+    [[nodiscard]] BuiltScene build(std::size_t encoding, std::uint32_t brickSize, std::uint32_t leafSize);
     // The scene of the command line.
-    [[nodiscard]] BuiltScene build() { return build(initialEncoding_, initialBrickSize_); }
+    [[nodiscard]] BuiltScene build() { return build(initialEncoding_, initialBrickSize_, initialLeafSize_); }
+    // IEncoding::analyze of the encoding of `scene` on its voxel model: the numbers that are too
+    // slow for every build, so only the window asks for them. Null for the box field.
+    [[nodiscard]] nlohmann::json analyze(const BuiltScene& scene) const;
 
 private:
     // The model in bricks of `brickSize`: the model of the file, or a regrouped copy of it.
@@ -88,6 +97,7 @@ private:
     std::size_t initialEncoding_ = 0;
     std::vector<std::uint32_t> brickSizes_;
     std::uint32_t initialBrickSize_ = 0;
+    std::uint32_t initialLeafSize_ = 0;
 };
 
 // The voxels of the brick at `coordinate` (in bricks) of `model`, or nullptr when that brick is

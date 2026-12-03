@@ -1,5 +1,6 @@
 #include "thesis/gpu/AccelerationStructure.h"
 
+#include "thesis/gpu/Barriers.h"
 #include "thesis/gpu/Check.h"
 #include "thesis/gpu/Context.h"
 #include "thesis/gpu/GpuTimer.h"
@@ -96,6 +97,9 @@ AccelerationStructureBuild buildAccelerationStructure(const Context& context, Vk
         const std::uint32_t scope = timer.begin(cmd, "acceleration structure build");
         context.dispatch().cmdBuildAccelerationStructuresKHR(cmd, 1, &buildInfo, &ranges);
         timer.end(cmd, scope);
+        // The next build (a top level over this one) and the trace read it.
+        writesVisibleToLaterCommands(cmd, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+                                     VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR);
     });
     result.gpuMilliseconds = timer.resolve().at(0).milliseconds;
     return result;

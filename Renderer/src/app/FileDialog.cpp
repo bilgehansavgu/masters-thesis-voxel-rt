@@ -97,4 +97,13 @@ std::optional<std::filesystem::path> pickSaveFile(const std::vector<FileFilter>&
     return chosenPath(result, chosen);
 }
 
+std::optional<std::filesystem::path> pickFolder(const std::filesystem::path& startDirectory)
+{
+    const NfdSession session;
+    const std::string start = dialogFolder(startDirectory);
+    nfdu8char_t* chosen = nullptr;
+    const nfdresult_t result = NFD_PickFolderU8(&chosen, start.empty() ? nullptr : start.c_str());
+    return chosenPath(result, chosen);
+}
+
 } // namespace thesis::app

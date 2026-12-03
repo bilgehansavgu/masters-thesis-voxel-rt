@@ -294,6 +294,11 @@ void Context::submitAndWait(const std::function<void(VkCommandBuffer)>& record) 
     THESIS_VK_CHECK(vkWaitForFences(device(), 1, &fence_, VK_TRUE, UINT64_MAX));
 }
 
+void Context::collectGpuZones([[maybe_unused]] VkCommandBuffer cmd) const
+{
+    TracyVkCollect(tracy_, cmd);
+}
+
 VkDeviceSize Context::deviceLocalUsage() const
 {
     VmaBudget budgets[VK_MAX_MEMORY_HEAPS]{};

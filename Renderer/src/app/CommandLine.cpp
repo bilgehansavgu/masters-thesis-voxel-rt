@@ -61,6 +61,9 @@ ParsedCommand parseCommandLine(const std::vector<std::string>& arguments)
                    "The ray inspector on pixel x y of the frame. Window: starts on that ray. Screenshot: also "
                    "prints every step of that ray")
         ->expected(2);
+    cli.add_option("--results", options.resultsFolder,
+                   "Window: Measurements, Results starts with the chart of this folder of results files")
+        ->check(CLI::ExistingDirectory);
     cli.add_option("--camera", options.camera,
                    "Camera at the start: yaw and pitch in degrees, then the distance as a factor of the "
                    "distance that shows the whole scene. Benchmark: the start and the radius of the orbit")
@@ -80,6 +83,10 @@ ParsedCommand parseCommandLine(const std::vector<std::string>& arguments)
     cli.add_option("--brick-size", options.brickSize,
                    "Voxels along one side of a brick: 8, 16 or 32. Default: as in the voxel file")
         ->check(CLI::IsMember({8, 16, 32}));
+    cli.add_option("--leaf-size", options.leafSize,
+                   "Voxels along one side of a leaf: each brick is cut into cubes of this size, one primitive "
+                   "(box) for each cube with a filled voxel. A power of two up to the brick size. Default: the "
+                   "brick size, one primitive per brick");
     cli.add_option("--grid", options.gridSize, "Box field: boxes per side")->check(CLI::PositiveNumber);
     cli.add_option("--seed", options.seed, "Box field: random seed");
     cli.add_flag("--boxes", options.boxExample, "Open the box tracing example")->excludes("--model");
@@ -100,6 +107,9 @@ ParsedCommand parseCommandLine(const std::vector<std::string>& arguments)
     cli.add_option("--output", options.outputDirectory, "Benchmark: directory for results files");
     cli.add_flag("--validation", options.validation, "Enable the Vulkan validation layer");
     cli.add_option("--exit-after-frames", options.exitAfterFrames, "Window: close after N frames (smoke test)");
+    cli.add_flag("--no-vsync{false}", options.vsync,
+                 "Window: start with vsync off. Frames come as fast as the GPU makes them, so the GPU stays busy "
+                 "and keeps a high clock (switch: Settings, Output, Vsync)");
     cli.add_flag("--self-test", options.selfTest,
                  "Window: use every control of the panel once, check \"Copy as command\" against the frame on "
                  "screen, then close (smoke test of the window)");
@@ -112,6 +122,11 @@ ParsedCommand parseCommandLine(const std::vector<std::string>& arguments)
     }
     try {
         cli.parse(static_cast<int>(argv.size()), argv.data());
+        // The shader maps the range from white to black; reversed, it shows a hard step instead.
+        // Equal ends stay allowed: the panel's range control can make them.
+        if (options.distanceRange.size() == 2 && options.distanceRange[0] > options.distanceRange[1])
+            throw CLI::ValidationError("--distance-range",
+                                       "the first distance (white) must not be larger than the second (black)");
     } catch (const CLI::ParseError& error) {
         parsed.exitCode = cli.exit(error);
         return parsed;
@@ -153,6 +168,9 @@ std::vector<std::string> commandArguments(const Options& options, CommandForm fo
         }
         if (options.brickSize != 0) {
             add({"--brick-size", std::to_string(options.brickSize)});
+        }
+        if (options.leafSize != 0) {
+            add({"--leaf-size", std::to_string(options.leafSize)});
         }
     } else {
         add({"--boxes"});

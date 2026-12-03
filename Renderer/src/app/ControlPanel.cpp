@@ -27,6 +27,7 @@
 #include <format>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
 
@@ -55,6 +56,7 @@ ControlPanel::ControlPanel(PanelFacts facts, const core::OrbitCamera& initialCam
       wantedModel_(facts_.model),
       wantedEncoding_(facts_.encoding),
       wantedBrickSize_(facts_.brickSize),
+      wantedLeafSize_(facts_.leafSize),
       wantedRayOrder_(facts_.rayOrder),
       traceTimes_(facts_.tracers.size())
 {
@@ -65,9 +67,14 @@ ControlPanel::ControlPanel(PanelFacts facts, const core::OrbitCamera& initialCam
     rememberEncodingSize();
 }
 
-void ControlPanel::resetCamera(const core::OrbitCamera& initialCamera,
-                               std::optional<std::array<float, 3>> initialPreset)
+void ControlPanel::otherModelOpened(const core::OrbitCamera& initialCamera,
+                                    std::optional<std::array<float, 3>> initialPreset)
 {
+    // What the panel knew of the old model: the sizes of its encodings, and its comparison, whose
+    // camera and brick size mean nothing on this model.
+    encodingSizes_.clear();
+    rememberEncodingSize();
+    result_.reset();
     initialCamera_ = initialCamera;
     initialPreset_ = initialPreset;
     returnCamera();
@@ -88,13 +95,18 @@ WindowState ControlPanel::windowState() const
     if (!facts_.encodings.empty()) {
         state.encoding = facts_.encodings.at(facts_.encoding).name;
         state.brickSize = facts_.brickSize;
+        state.leafSize = facts_.leafSize;
     }
     state.tracer = facts_.tracers.at(activeTracer_).name;
     state.rayOrder = facts_.rayOrder;
     state.camera = camera_;
     state.cameraPreset = cameraPreset_;
     state.shading = shading();
-    state.inspectedPixel = inspectedPixel_;
+    // The picked pixel belongs to the camera that took the frame (captureCamera_). While the
+    // camera only looks at the ray from elsewhere (observing_), camera_ is another camera, and
+    // the same pixel of its frame is another ray.
+    if (!observing_)
+        state.inspectedPixel = inspectedPixel_;
     return state;
 }
 
@@ -134,11 +146,6 @@ void ControlPanel::requestModelListChange(ModelListRequest request)
     const std::filesystem::path& wanted = facts_.models.at(wantedModel_);
     if (measuring() || !loading_.empty() || request.file.empty() || request.file == shown || request.file == wanted)
         return;
-    try {
-        recent_.remove(request.file);
-    } catch (const std::exception& error) {
-        problem_ = error.what();
-    }
     modelListRequest_ = std::move(request);
 }
 
@@ -147,6 +154,17 @@ void ControlPanel::setModelList(std::vector<std::filesystem::path> models,
 {
     if (model >= models.size() || summaries.size() != models.size())
         throw std::logic_error("setModelList: the model on screen or a header is missing from the list");
+    // A file that left the model list leaves the recent files too. Only here, once it has left:
+    // the user may keep the file when Windows asks about the Recycle Bin.
+    for (const std::filesystem::path& file : facts_.models) {
+        if (file.empty() || std::find(models.begin(), models.end(), file) != models.end())
+            continue;
+        try {
+            recent_.remove(file);
+        } catch (const std::exception& error) {
+            problem_ = error.what();
+        }
+    }
     facts_.models = std::move(models);
     facts_.modelSummaries = std::move(summaries);
     facts_.model = model;
@@ -168,6 +186,51 @@ void ControlPanel::selectEncodingSetting(const std::string& setting, const std::
         return;
     wantedEncoding_ = facts_.encodingChoices.pick(wantedEncoding_, setting, value);
     problem_.clear();
+    keepLeafSizeValid();
+}
+
+std::vector<std::uint32_t> ControlPanel::wantedLeafSizeChoices() const
+{
+    if (facts_.encodings.empty())
+        return {};
+    return encoding::leafSizeChoices(wantedBrickSize_, facts_.encodings.at(wantedEncoding_).splitsLeaves);
+}
+
+void ControlPanel::keepLeafSizeValid()
+{
+    if (facts_.encodings.empty())
+        return;
+    const PanelFacts::Encoding& wanted = facts_.encodings.at(wantedEncoding_);
+    const std::uint32_t kept = encoding::keptLeafSize(wantedLeafSize_, wantedBrickSize_, wanted.splitsLeaves);
+    if (kept == wantedLeafSize_)
+        return;
+    tellUser(wanted.splitsLeaves
+                 ? std::format("Leaf {} -> whole brick: a leaf must be smaller than the brick ({})", wantedLeafSize_,
+                               wantedBrickSize_)
+                 : std::format("Leaf {} -> whole brick: {} keeps one box per brick", wantedLeafSize_, wanted.name));
+    wantedLeafSize_ = kept;
+}
+
+void ControlPanel::selectLeafSize(std::uint32_t size)
+{
+    if (facts_.encodings.empty() || measuring() || !loading_.empty())
+        return;
+    const std::vector<std::uint32_t> choices = wantedLeafSizeChoices();
+    if (std::find(choices.begin(), choices.end(), size) == choices.end())
+        throw std::logic_error(std::format("ControlPanel::selectLeafSize: leaf size {} is not offered", size));
+    wantedLeafSize_ = size;
+    problem_.clear();
+}
+
+void ControlPanel::selectNextLeafSize(int step)
+{
+    const std::vector<std::uint32_t> choices = wantedLeafSizeChoices();
+    const auto count = static_cast<int>(choices.size());
+    if (count <= 1 || measuring() || !loading_.empty())
+        return;
+    const auto current = std::find(choices.begin(), choices.end(), wantedLeafSize_);
+    const int index = current == choices.end() ? 0 : static_cast<int>(current - choices.begin());
+    selectLeafSize(choices[static_cast<std::size_t>((index + count + step) % count)]);
 }
 
 void ControlPanel::rayOrderChanged(std::uint32_t order)
@@ -184,6 +247,24 @@ void ControlPanel::rayOrderChanged(std::uint32_t order)
     // Another order can be faster or slower: the old times belong to the old order.
     traceTimes_.assign(facts_.tracers.size(), {});
     traceMs_ = {};
+}
+
+void ControlPanel::setVsync(bool on)
+{
+    if (!measuring())
+        wantedVsync_ = on;
+}
+
+void ControlPanel::presentModeChanged(bool waitsForVsync)
+{
+    if (waitsForVsync == vsyncWaits_)
+        return;
+    vsyncWaits_ = waitsForVsync;
+    // The GPU runs at another clock now: the old times are not comparable with the new ones.
+    traceTimes_.assign(facts_.tracers.size(), {});
+    traceMs_ = {};
+    tellUser(waitsForVsync ? "Vsync on: times are taken at a lower GPU clock"
+                           : "Vsync off: frames back to back, the GPU keeps a high clock");
 }
 
 void ControlPanel::selectRayOrder(std::uint32_t order)
@@ -283,6 +364,7 @@ void ControlPanel::setFacts(PanelFacts facts)
     wantedModel_ = facts_.model;
     wantedEncoding_ = facts_.encoding;
     wantedBrickSize_ = facts_.brickSize;
+    wantedLeafSize_ = facts_.leafSize;
     wantedRayOrder_ = facts_.rayOrder;
     if (unavailableView(shading_.mode))
         shading_.mode = ShadingMode::Shaded;
@@ -306,11 +388,22 @@ void ControlPanel::reportProblem(std::string message)
     problem_ = std::move(message);
 }
 
+std::string ControlPanel::bricksText() const
+{
+    std::string text = std::format("bricks of {}", facts_.brickSize);
+    if (facts_.leafSize != 0)
+        text += std::format(", leaves of {}", facts_.leafSize);
+    return text;
+}
+
 void ControlPanel::rememberEncodingSize()
 {
-    if (facts_.brickSize != encodingSizesBrickSize_) {
-        encodingSizes_.clear(); // the sizes that are known belong to another brick size
+    if (facts_.brickSize != encodingSizesBrickSize_ || facts_.leafSize != encodingSizesLeafSize_) {
+        // The sizes that are known belong to another brick size or leaf size: each leaf has its own
+        // box and brick record, so the leaf size changes the size of the scene.
+        encodingSizes_.clear();
         encodingSizesBrickSize_ = facts_.brickSize;
+        encodingSizesLeafSize_ = facts_.leafSize;
     }
     encodingSizes_.resize(facts_.encodings.size());
     if (facts_.encoding < encodingSizes_.size() && facts_.voxelCount > 0) {
@@ -604,6 +697,7 @@ void ControlPanel::selectNextEncoding(int step)
     if (count > 0 && !measuring() && loading_.empty()) {
         wantedEncoding_ = static_cast<std::size_t>((static_cast<int>(wantedEncoding_) + count + step) % count);
         problem_.clear();
+        keepLeafSizeValid();
     }
 }
 
@@ -617,6 +711,7 @@ void ControlPanel::selectNextBrickSize(int step)
     const int index = current == facts_.brickSizes.end() ? 0 : static_cast<int>(current - facts_.brickSizes.begin());
     wantedBrickSize_ = facts_.brickSizes[static_cast<std::size_t>((index + count + step) % count)];
     problem_.clear();
+    keepLeafSizeValid();
 }
 
 void ControlPanel::setWindowFocused(bool focused)
@@ -739,9 +834,9 @@ void ControlPanel::recordRayLog(std::optional<tracing::RayLog> log)
     const glm::uvec2 pixel{inspectedPixel_->first, inspectedPixel_->second};
     const glm::uvec2 resolution{facts_.width, facts_.height};
     lesson_ = makeRayLesson(*rayLog_, facts_.geometry, *captureCamera_, pixel, resolution,
-                            structure_.searchStep(*rayLog_, activeTracer_, facts_.tracers.at(activeTracer_).diagram,
-                                                  facts_.geometry, facts_.sceneBounds,
-                                                  primaryRay(*captureCamera_, pixel, resolution)));
+                            structure_.searchStep(*rayLog_, primaryRay(*captureCamera_, pixel, resolution),
+                                                  activeTracer_, facts_.tracers.at(activeTracer_).diagram,
+                                                  facts_.geometry, facts_.sceneBounds));
     closeUp_ = {}; // a new ray: the close-up starts from its own angle again
     orientCloseUp();
     if (pendingObserver_) {
@@ -831,8 +926,7 @@ void ControlPanel::handleInput()
         rightButtonFlew_ = false;
     }
     // The line of the A/B comparison: a left drag that starts on it moves it.
-    if (splitTracer() && facts_.width > 0) {
-        const FrameInWindow frame(facts_.width, facts_.height, imageMin_, imageMax_);
+    if (const FrameInWindow frame(facts_.width, facts_.height, imageMin_, imageMax_); splitTracer() && !frame.empty()) {
         const float lineX = frame.left + splitAt_ * static_cast<float>(facts_.width) * frame.scale;
         if (!io.WantCaptureMouse && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
             std::abs(io.MousePos.x - lineX) <= 6.0f && io.MousePos.y >= frame.top &&
@@ -868,11 +962,13 @@ void ControlPanel::handleInput()
             cameraMoved();
         }
         const bool rightClick = ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !rightButtonFlew_;
-        if ((rightClick || (picking_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left))) && facts_.width > 0) {
-            const FrameInWindow frame(facts_.width, facts_.height, imageMin_, imageMax_);
+        const FrameInWindow frame(facts_.width, facts_.height, imageMin_, imageMax_);
+        if ((rightClick || (picking_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left))) && !frame.empty()) {
             const float x = (io.MousePos.x - frame.left) / frame.scale;
             const float y = (io.MousePos.y - frame.top) / frame.scale;
-            if (x >= 0.0f && y >= 0.0f) {
+            // Inside the frame only: a point far off it is no pixel, and too large for the cast.
+            if (x >= 0.0f && y >= 0.0f && x < static_cast<float>(facts_.width) &&
+                y < static_cast<float>(facts_.height)) {
                 inspectPixel(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y));
             }
         }
@@ -891,6 +987,9 @@ void ControlPanel::handleInput()
     }
     if (ImGui::IsKeyPressed(ImGuiKey_B, false)) {
         selectNextBrickSize(step);
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_L, false)) {
+        selectNextLeafSize(step);
     }
     if (ImGui::IsKeyPressed(ImGuiKey_M, false)) {
         measureAll();
@@ -1063,20 +1162,28 @@ void ControlPanel::draw()
 {
     drawDockLayout();
     // Each window has a close button in its tab: it folds the window (the toolbar opens it again).
-    const auto window = [this](PanelWindow which, const char* name, void (ControlPanel::*content)()) {
+    const auto window = [this](PanelWindow which, const char* name, void (ControlPanel::*content)(),
+                               ImGuiWindowFlags flags = ImGuiWindowFlags_None) {
         if (folded(which))
             return;
         bool open = true;
-        if (ImGui::Begin(name, &open))
+        if (ImGui::Begin(name, &open, flags))
             (this->*content)();
         ImGui::End();
         if (!open)
             fold(which, true);
     };
     window(PanelWindow::Settings, kSettingsWindow, &ControlPanel::drawSettings);
-    window(PanelWindow::Inspector, kInspectorWindow, &ControlPanel::drawInspector);
+    // WHY: the cuts in the Inspector take their height from the width of the window. A scrollbar
+    // that comes and goes changes that width, so the content would grow and shrink each frame and
+    // the scrollbar flip with it: the panel is then drawn at two widths on alternate frames. A
+    // scrollbar that is always there keeps the width fixed.
+    window(PanelWindow::Inspector, kInspectorWindow, &ControlPanel::drawInspector,
+           ImGuiWindowFlags_AlwaysVerticalScrollbar);
     window(PanelWindow::Measurements, kMeasurementsWindow, &ControlPanel::drawMeasurements);
     drawStatusBar();
+    const PanelFacts::Tracer& tracer = facts_.tracers.at(activeTracer_);
+    structure_.follow(activeTracer_, tracer.diagram, facts_.geometry, facts_.sceneBounds);
     drawImageOverlay();
     drawImageToolbar();
 
@@ -1085,7 +1192,8 @@ void ControlPanel::draw()
         FrameInFlight{activeTracer_, cameraVersion_, countWork() && facts_.tracers.at(activeTracer_).countsWork,
                       splitTracer().has_value()};
     if (!frameInFlight_->countedWork) {
-        shaderSeconds(activeTracer_) += static_cast<double>(ImGui::GetIO().DeltaTime);
+        shaderSeconds(activeTracer_) +=
+            std::min(static_cast<double>(ImGui::GetIO().DeltaTime), kLongestCountedFrameSeconds);
     }
 }
 
@@ -1108,6 +1216,10 @@ void ControlPanel::drawImageOverlay() const
                             {origin.x + legendWidth + 8.0f, imageMax_.y - margin + 6.0f}, IM_COL32(18, 18, 18, 210),
                             4.0f);
         drawLegend(draw, origin, legendWidth, legend);
+    }
+    if (frame.empty()) { // nothing on the image can be placed
+        draw->PopClipRect();
+        return;
     }
 
     // The depth map belongs to one camera position. While the camera moves, lines are drawn plain.
@@ -1192,8 +1304,8 @@ void ControlPanel::drawImageToolbar()
         ImGui::BeginDisabled(measuring());
         if (ImGui::SmallButton("Save (P)"))
             saveImage();
-        ImGui::SetItemTooltip("Writes the frame as a PNG with its legend, and the command that renders it again "
-                              "(.txt), into the folder of the last image. With A/B on, also the B image.");
+        wrappedTooltip("Writes the frame as a PNG with its legend, and the command that renders it again (.txt), into "
+                       "the folder of the last image. With A/B on, also saves the B image.");
         ImGui::SameLine();
         if (ImGui::SmallButton("Save as...")) {
             try {
@@ -1326,6 +1438,7 @@ void ControlPanel::showComparison(ViewComparison result)
 {
     result_ = std::move(result);
     resultBrickSize_ = facts_.brickSize;
+    resultLeafSize_ = facts_.leafSize;
 }
 
 void ControlPanel::moveLight(float azimuthRadians, float elevationRadians)

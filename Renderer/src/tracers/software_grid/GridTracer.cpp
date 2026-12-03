@@ -56,8 +56,9 @@ public:
     tracing::TracerText text() const override
     {
         return {"Uniform grid",
-                "Space is cut into equal cells, one cell per brick. The ray steps through every cell on its path, also "
-                "the empty ones.",
+                "Compute shader stepping through a flat 3D array of brick cells (3D DDA), with no hierarchy. "
+                "Stores every cell in the bounding volume - empty air included (capped at 2^26 cells).\n"
+                "Trade-off: simple O(1) cell lookup, but memory scales cubically and rays step through empty space.",
                 "grid cells"};
     }
     std::unique_ptr<tracing::IStructureDiagram> diagram(const tracing::DiagramInput& input) const override

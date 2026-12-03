@@ -86,8 +86,8 @@ public interface IBrickMipmap
     // The highest level that is stored. 0: the encoding has no mipmap.
     static uint topLevel(BrickModelHeader header);
 
-    // The cell at `position` of level `level` (1 .. topLevel) of brick `primitiveId`.
-    static uint cell(uint primitiveId, uint brickSize, uint level, uint2 position);
+    // The cell at `position` of level `level` (1 .. topLevel) of the brick of `brick`.
+    static uint cell(BrickRecord brick, uint brickSize, uint level, uint2 position);
 };
 
 // For an encoding without mipmap. The level of the walk below is then always 0, and the walk
@@ -95,7 +95,7 @@ public interface IBrickMipmap
 public struct NoMipmap : IBrickMipmap
 {
     public static uint topLevel(BrickModelHeader header) { return 0; }
-    public static uint cell(uint primitiveId, uint brickSize, uint level, uint2 position) { return 0; }
+    public static uint cell(BrickRecord brick, uint brickSize, uint level, uint2 position) { return 0; }
 };
 
 // PrimitiveHit.detail of a brick: the cell index in bits 0..9, the height of the voxel above.
@@ -301,7 +301,7 @@ public bool intersectBrick<L : IBrickLayout, M : IBrickMipmap>(Ray ray, uint pri
         if (hasMipmap && level > 0)
         {
             // The lowest and the highest filled voxel of the square.
-            const uint range = M.cell(primitiveId, n, level, uint2(cell) >> level);
+            const uint range = M.cell(brick, n, level, uint2(cell) >> level);
             const uint lowestVoxel = range & THESIS_MIP_LOW_MASK;
             const uint highestVoxel = (range >> THESIS_MIP_HIGH_SHIFT) & THESIS_MIP_HIGH_MASK;
             const float lowest = float(lowestVoxel);

@@ -15,11 +15,12 @@
 
 namespace thesis::app {
 
-SceneSource::SceneSource(const Options& options) : gridSize_(options.gridSize), seed_(options.seed)
+SceneSource::SceneSource(const Options& options)
+    : gridSize_(options.gridSize), seed_(options.seed), initialLeafSize_(options.leafSize)
 {
     if (options.model.empty()) {
-        if (!options.encoding.empty() || options.brickSize != 0) {
-            throw std::invalid_argument("--encoding and --brick-size need a voxel model (--model)");
+        if (!options.encoding.empty() || options.brickSize != 0 || options.leafSize != 0) {
+            throw std::invalid_argument("--encoding, --brick-size and --leaf-size need a voxel model (--model)");
         }
         return;
     }
@@ -29,7 +30,8 @@ SceneSource::SceneSource(const Options& options) : gridSize_(options.gridSize), 
     registry_ = makeEncodingRegistry();
     for (const auto& entry : registry_.entries()) {
         const auto encoding = registry_.create(entry.name);
-        encodings_.push_back({entry.name, entry.description, encoding->skipsEmptySpace(), encoding->skippingTwin()});
+        encodings_.push_back({entry.name, entry.description, encoding->skipsEmptySpace(), encoding->skippingTwin(),
+                              encoding->splitsLeaves()});
     }
     if (encodings_.empty()) {
         throw std::runtime_error("No encoding is built into this program");
@@ -80,7 +82,7 @@ const voxel::VoxelBrick* findBrick(const voxel::VoxelModel& model, glm::uvec3 co
     return found != model.bricks.end() && found->coordinate == coordinate ? &*found : nullptr;
 }
 
-BuiltScene SceneSource::build(std::size_t encoding, std::uint32_t brickSize)
+BuiltScene SceneSource::build(std::size_t encoding, std::uint32_t brickSize, std::uint32_t leafSize)
 {
     BuiltScene built;
     if (!model_) {
@@ -98,7 +100,7 @@ BuiltScene SceneSource::build(std::size_t encoding, std::uint32_t brickSize)
     built.model = modelWithBricksOf(brickSize);
     const voxel::VoxelModel& model = *built.model;
     const auto start = std::chrono::steady_clock::now();
-    encoding::EncodedModel encoded = encoder->encode(model);
+    encoding::EncodedModel encoded = encoder->encode(model, {leafSize});
     built.encodeSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 
     built.scene = std::move(encoded.scene);
@@ -106,11 +108,22 @@ BuiltScene SceneSource::build(std::size_t encoding, std::uint32_t brickSize)
     built.bricks = std::move(encoded.bricks);
     built.encoding = name;
     built.brickSize = model.grid.brickSize;
+    built.leafSize = leafSize;
     built.voxels = model.voxelCount();
     built.details = std::format("{} x {} x {} voxels, bricks of {}, rule {}", model.grid.size.x, model.grid.size.y,
                                 model.grid.size.z, model.grid.brickSize, model.source.rule);
+    // A leaf as large as the brick is the brick: one primitive per brick, as without leaves.
+    if (built.leafSize != 0 && built.leafSize < built.brickSize)
+        built.details += std::format(", leaves of {}", built.leafSize);
     built.memory = encoding::memoryReport(built.scene);
     return built;
+}
+
+nlohmann::json SceneSource::analyze(const BuiltScene& scene) const
+{
+    if (!scene.model || scene.encoding.empty())
+        return nullptr;
+    return registry_.create(scene.encoding)->analyze(*scene.model);
 }
 
 std::vector<std::filesystem::path> listModels(const std::filesystem::path& directory)

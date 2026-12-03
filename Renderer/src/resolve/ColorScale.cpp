@@ -18,8 +18,7 @@ constexpr std::array<Coefficients, 7> kViridis{{{THESIS_VIRIDIS_C0},
                                                 {THESIS_VIRIDIS_C5},
                                                 {THESIS_VIRIDIS_C6}}};
 
-// The log scale needs a maximum above 1: log2(1) = 0. A smaller maximum counts as 2, here and in
-// shade_work.slang.
+// The log scale needs an end above 1: log2(1) = 0. A smaller maximum counts as 2 (top()).
 constexpr double kSmallestLogMaximum = 2.0;
 constexpr std::size_t kMostLogTicks = 7;
 
@@ -39,13 +38,18 @@ DisplayColor viridis(float t)
     return {static_cast<float>(rgb[0]), static_cast<float>(rgb[1]), static_cast<float>(rgb[2])};
 }
 
+double ColorScale::top() const
+{
+    return std::max<double>(maximum, kind == ScaleKind::Log2 ? kSmallestLogMaximum : 1.0);
+}
+
 float ColorScale::position(double count) const
 {
     double t = 0.0;
     if (kind == ScaleKind::Log2) {
-        t = std::log2(std::max(count, 1.0)) / std::log2(std::max<double>(maximum, kSmallestLogMaximum));
+        t = std::log2(std::max(count, 1.0)) / std::log2(top());
     } else {
-        t = count / std::max<double>(maximum, 1.0);
+        t = count / top();
     }
     return static_cast<float>(std::clamp(t, 0.0, 1.0));
 }
@@ -54,9 +58,9 @@ double ColorScale::countAt(float t) const
 {
     const double x = std::clamp(static_cast<double>(t), 0.0, 1.0);
     if (kind == ScaleKind::Log2) {
-        return std::exp2(x * std::log2(std::max<double>(maximum, kSmallestLogMaximum)));
+        return std::exp2(x * std::log2(top()));
     }
-    return x * std::max<double>(maximum, 1.0);
+    return x * top();
 }
 
 DisplayColor ColorScale::color(double count) const
@@ -64,7 +68,7 @@ DisplayColor ColorScale::color(double count) const
     if (count <= 0.0) {
         return kZeroCountColor;
     }
-    if (count > maximum) {
+    if (count > top()) {
         return kAboveScaleColor;
     }
     return viridis(position(count));
@@ -74,7 +78,7 @@ std::vector<ScaleTick> ColorScale::ticks() const
 {
     std::vector<double> values;
     if (kind == ScaleKind::Log2) {
-        for (double value = 1.0; value <= maximum; value *= 2.0) {
+        for (double value = 1.0; value <= top(); value *= 2.0) {
             values.push_back(value);
         }
         // Every n-th power of two, n as small as keeps at most kMostLogTicks (a scale up to 2^32
@@ -89,7 +93,7 @@ std::vector<ScaleTick> ColorScale::ticks() const
         }
     } else {
         // Counts are whole numbers. 0 is left out: it has its own black box on a bar.
-        for (const ScaleTick& tick : roundTicks(0.0, std::max<double>(maximum, 1.0), true)) {
+        for (const ScaleTick& tick : roundTicks(0.0, top(), true)) {
             if (tick.value > 0.0) {
                 values.push_back(tick.value);
             }
@@ -106,7 +110,7 @@ std::vector<ScaleTick> ColorScale::ticks() const
 
 std::string ColorScale::aboveLabel() const
 {
-    return "> " + formatCount(maximum);
+    return "> " + formatCount(top());
 }
 
 const char* ColorScale::kindName() const

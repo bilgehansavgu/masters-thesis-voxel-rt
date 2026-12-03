@@ -12,6 +12,7 @@
       "name": "imgui",
       "features": [ "docking-experimental", "glfw-binding", "vulkan-binding" ]
     },
+    "implot",
     {
       "name": "tracy",
       "features": [ "on-demand" ]

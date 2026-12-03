@@ -30,6 +30,9 @@ struct Options {
     bool boxExample = false;     // interactive: explicitly start on the box field
     std::string encoding;        // the encoding to start with; empty = the first one
     std::uint32_t brickSize = 0; // voxels along one side of a brick: 8, 16 or 32; 0 = as in the voxel file
+    // Voxels along one side of a leaf, the cube of a brick that one primitive covers
+    // (encoding::EncodeOptions). 0 = the brick size: one primitive per brick.
+    std::uint32_t leafSize = 0;
     std::uint32_t gridSize = 20; // box field: boxes per side
     std::uint32_t seed = 1;      // box field: random seed
 
@@ -58,6 +61,8 @@ struct Options {
     // The ray inspector on pixel (x, y) of the frame. Window: it starts on that ray. Screenshot:
     // it also prints every step of that ray. Empty: off.
     std::vector<std::uint32_t> inspect;
+    // Window: Measurements, Results starts with the chart of this folder of results files. Empty: off.
+    std::filesystem::path resultsFolder;
 
     // Benchmark protocol
     // Minimum. It covers the first seconds of a new shader, in which the driver runs it slower.
@@ -74,6 +79,9 @@ struct Options {
     bool validation = false;
     std::uint32_t exitAfterFrames = 0; // interactive: close after this many frames (smoke tests)
     bool selfTest = false;             // interactive: use every control of the panel once, then close
+    // Interactive: presentation waits for the display. Off (--no-vsync): the GPU makes frames back
+    // to back and keeps a high clock, so the window's times come closer to the benchmark's.
+    bool vsync = true;
     std::filesystem::path shaderDirectory;
 };
 

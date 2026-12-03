@@ -13,7 +13,8 @@
  *   (THESIS_LOG_NO_RAY: none) and sets a and b to 0. The shader writes a = the number of steps
  *   it wrote, b = the number of steps that did not fit.
  *   Entries 1 .. THESIS_RAY_LOG_CAPACITY: one step each. t is the distance along the ray at
- *   which the step begins, or the distance of the hit.
+ *   which the step begins, or the distance of the hit; the kinds below say which, or that they
+ *   have none (0).
  *
  * Coordinates inside a brick are cells of its primary grid: u and v, from 0 to N-1. u is the
  * axis after the height axis w (x -> y -> z -> x), v the one after u.
@@ -25,13 +26,16 @@
 #define THESIS_LOG_NO_RAY 0xFFFFFFFF
 
 /* A step through the search structure of the tracer. a to d mean what the tracer says: its shader
- * names them, and ITracer::describeStructureStep turns them into text. One kind for every tracer, so
- * code outside the tracer counts the steps without knowing the tracer. The hardware tracer writes
- * none: the GPU does not tell which nodes of its BVH a ray visits. */
+ * names them, and ITracer::describeStructureStep turns them into text. t: where the step begins
+ * along the ray, a distance whose point lies in the cell or node of the step; THESIS_LOG_NEVER if
+ * the ray does not enter the box of the node (a BVH child that the ray misses). One kind for every
+ * tracer, so code outside the tracer counts the steps without knowing the tracer. The hardware
+ * tracer writes none: the GPU does not tell which nodes of its BVH a ray visits. */
 #define THESIS_LOG_STRUCTURE_STEP 1
+#define THESIS_LOG_NEVER 3.0e38 /* t of a step that the ray never reaches */
 
 /* The primitives. */
-#define THESIS_LOG_PRIMITIVE 4   /* a: the primitive (for a voxel model: the brick) that the ray is tested against */
+#define THESIS_LOG_PRIMITIVE 4   /* a: the primitive (for a voxel model: the brick) that the ray is tested against; no t */
 #define THESIS_LOG_CLOSER_HIT 5  /* a: the primitive; t: the distance of its hit. It is the closest hit so far. */
 #define THESIS_LOG_RESULT 6      /* the end: a: primitive or 0xFFFFFFFF (miss), b: face, c: attributes; t: distance */
 

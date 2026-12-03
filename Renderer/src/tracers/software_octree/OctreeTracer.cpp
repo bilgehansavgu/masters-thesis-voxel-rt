@@ -55,8 +55,11 @@ public:
     tracing::TracerText text() const override
     {
         return {"Sparse octree",
-                "Space is cut into 8 cubes, and each cube again into 8, down to the size of one brick. Empty cubes are "
-                "not cut further, so the ray crosses a large empty cube in one step.",
+                "Compute shader walking an 8-way hierarchical cube tree built on the CPU. Collapses large "
+                "empty regions into a single 4-byte marker and uses a 10-level register stack to jump "
+                "directly to adjacent cubes without restarting from the root.\n"
+                "Trade-off: tiny memory and cheap 4-byte reads, but full-cube octree leaves are looser than "
+                "tight AABBs.",
                 "octree cubes"};
     }
     std::unique_ptr<tracing::IStructureDiagram> diagram(const tracing::DiagramInput& input) const override

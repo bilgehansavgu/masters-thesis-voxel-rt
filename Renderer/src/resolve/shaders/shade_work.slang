@@ -17,7 +17,7 @@ struct ShadeWorkParams
                  // 4 steps through the search structure, 5 mipmap cells read,
                  // 6 the largest mipmap square that the ray skipped, 7 GPU clock cycles
     uint scaleKind; // THESIS_COLOR_SCALE_LINEAR or THESIS_COLOR_SCALE_LOG2
-    float scale;    // the count at the end of the colour map; a larger count is white
+    float scale;    // the count at the end of the colour map (ColorScale::top()); a larger count is white
     uint rayOrder;  // THESIS_RAY_ORDER_*: where the hit and work of a pixel are in their lists
     uint warpSize;  // count views: 0 shows the count of the ray, else the largest count of its warp
     uint rayCount;  // width * height
@@ -53,12 +53,13 @@ float3 viridis(float t)
 }
 
 // Position of a count in (0, scale] along the map. Same formula as ColorScale::position() in
-// resolve/ColorScale.cpp, which also draws the colour bar.
+// resolve/ColorScale.cpp, which also draws the colour bar. `scale` is ColorScale::top(): at
+// least 1, and at least 2 on the log scale, so the log scale has length.
 float scalePosition(float count, float scale, uint kind)
 {
     if (kind == THESIS_COLOR_SCALE_LOG2)
-        return saturate(log2(max(count, 1.0)) / log2(max(scale, 2.0)));
-    return saturate(count / max(scale, 1.0));
+        return saturate(log2(max(count, 1.0)) / log2(scale));
+    return saturate(count / scale);
 }
 
 // Colour of a count, linear like every colour that goes through toDisplay(): black for 0, the map

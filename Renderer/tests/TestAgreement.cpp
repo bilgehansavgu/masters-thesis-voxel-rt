@@ -24,6 +24,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -172,6 +173,9 @@ TEST_CASE("tracers return hand-computed hits", "[gpu][known-answer]")
          0,
          std::sqrt(2.0f),
          0},
+        // Direction y is 0 and the ray runs in the plane of the top of box 0: 1 / 0 gives no
+        // usable number there, so the box test must treat that axis apart.
+        {"along the top of box 0, +X", {{-1.0f, 1.0f, 0.5f}, 0.0f, {1.0f, 0.0f, 0.0f}, kFar}, 0, 1.0f, 0},
         {"passes above both boxes", {{-1.0f, 5.0f, 0.5f}, 0.0f, {1.0f, 0.0f, 0.0f}, kFar}, core::kNoHit, 0.0f, 0},
         {"stops short (tMax)", {{-1.0f, 0.5f, 0.5f}, 0.0f, {1.0f, 0.0f, 0.0f}, 0.5f}, core::kNoHit, 0.0f, 0},
         {"starts past box 0 (tMin)", {{-1.0f, 0.5f, 0.5f}, 2.5f, {1.0f, 0.0f, 0.0f}, kFar}, 1, 4.0f, 0},
@@ -224,9 +228,18 @@ TEST_CASE("tracers refuse a scene they cannot do only with UnsupportedScene", "[
     tracing::TracerRegistry registry;
     plugins::registerBuiltInTracers(registry);
     const tracing::TracerEnvironment environment{context, THESIS_DEFAULT_SHADER_DIR};
-    for (const std::string& name : registry.names()) {
-        INFO("tracer " << name);
-        const auto tracer = registry.create(name, environment);
+    const auto isAscii = [](const std::string& text) {
+        return std::all_of(text.begin(), text.end(), [](unsigned char c) { return c < 0x80; });
+    };
+    for (const auto& entry : registry.entries()) {
+        INFO("tracer " << entry.name);
+        CHECK_FALSE(entry.description.empty());
+        CHECK(isAscii(entry.description));
+        const auto tracer = registry.create(entry.name, environment);
+        CHECK_FALSE(tracer->text().label.empty());
+        CHECK_FALSE(tracer->text().method.empty());
+        CHECK(isAscii(tracer->text().label));
+        CHECK(isAscii(tracer->text().method));
         CHECK_NOTHROW([&] {
             try {
                 (void)tracer->prepare(gpuScene);

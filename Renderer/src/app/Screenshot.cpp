@@ -66,6 +66,7 @@ RenderedFrame renderFrame(const gpu::Context& context, const Options& options)
     }
 
     context.submitAndWait([&](VkCommandBuffer cmd) {
+        context.collectGpuZones(cmd);
         pipeline.begin(cmd);
         pipeline.trace(cmd, *tracer, camera.frame(pipeline.aspectRatio()),
                        resolve::showsWork(frame.shading.mode) || inspect);
@@ -129,7 +130,7 @@ int runScreenshot(const Options& options)
                 resolve::kShadingModeNames.at(options.view - 1));
     if (resolve::showsCount(shading.mode)) {
         std::printf("colour scale: viridis, %s, 0 black, maximum %s, above it white\n", shading.workScale.kindName(),
-                    resolve::formatCount(shading.workScale.maximum).c_str());
+                    resolve::formatCount(shading.workScale.top()).c_str());
     } else if (shading.mode == resolve::ShadingMode::Distance) {
         std::printf("distance range: %g (white) to %g (black)\n", shading.distanceNear, shading.distanceFar);
     }

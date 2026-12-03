@@ -30,7 +30,8 @@ public:
     FramePipeline(const gpu::Context& context, const std::filesystem::path& shaderDirectory, VkExtent2D resolution,
                   tracing::RayOrder order);
 
-    // Start of a frame's command buffer: resets the timers, flushes Tracy GPU zones.
+    // Start of this pipeline's frame: resets its timers. The caller collects the Tracy GPU zones
+    // once per command buffer (gpu::Context::collectGpuZones), which may hold two frames (A/B image).
     void begin(VkCommandBuffer cmd);
     // Ray generation and tracing, with barriers around the tracer.
     // With `countWork` the tracer runs its counting variant, and work() holds the work of each

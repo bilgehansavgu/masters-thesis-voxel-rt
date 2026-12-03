@@ -59,10 +59,10 @@ struct Variant {
 Variant plainVariant()
 {
     return {"hardware_pipeline",
-            {"Hardware RT pipeline",
-             "The ray tracing units search the BVH that the driver builds from the brick boxes, as in the hardware "
-             "tracer. The rays run in a ray tracing pipeline: the GPU calls an intersection shader with the brick "
-             "test for every box it reaches, instead of handing the box back to one compute shader."},
+            {"Hardware BVH, RT pipeline",
+             "Walks the exact same GPU BVH on RT cores, but uses a multi-stage ray tracing pipeline "
+             "(OptiX model): ray generation -> intersection shader (brick test) -> closest-hit (normal).\n"
+             "Trade-off: compares full RT-pipeline scheduling against inline RayQuery, and enables SER."},
             "brick test in the intersection shader",
             "trace_pipeline",
             {"rayGeneration", "miss", "intersectBrick", "closestHit"}};
@@ -71,10 +71,11 @@ Variant plainVariant()
 Variant reorderAfterHitVariant()
 {
     return {"hardware_pipeline_reorder_hit",
-            {"Hardware RT pipeline, reorder after hit",
-             "As the hardware RT pipeline. After the search, the GPU regroups the rays by their hit (shader "
-             "execution reordering) before the closest-hit shader reads the hit. The brick tests run during the "
-             "search, before the regrouping."},
+            {"Hardware BVH, RT pipeline, SER by hit",
+             "Scientific control for shader execution reordering (SER): BVH search and brick tests finish "
+             "BEFORE threads are regrouped.\n"
+             "Reorders hitting vs missing rays right before closest-hit decodes the normal, isolating "
+             "how much regrouping helps post-hit work alone."},
             "brick test in the intersection shader",
             "trace_pipeline_reorder",
             {"reorderAfterHit", "miss", "intersectBrick", "closestHit"},
@@ -84,10 +85,12 @@ Variant reorderAfterHitVariant()
 Variant reorderBeforeBrickTestVariant()
 {
     return {"hardware_pipeline_reorder_box",
-            {"Hardware RT pipeline, reorder by brick",
-             "The ray tracing units only find the brick box that the ray enters first. The GPU regroups the rays "
-             "by that box (shader execution reordering), then each ray runs the brick test, so rays in the same "
-             "brick test it together. On a miss the ray is traced again from where it leaves the box."},
+            {"Hardware BVH, RT pipeline, SER by box",
+             "Uses RT cores only to find the nearest primitive box (brick box or leaf box) along each ray, regroups "
+             "threads by box ID with shader execution reordering (SER) so rays in the same box share a warp, "
+             "then runs the brick test side-by-side.\n"
+             "On a miss inside the box, resumes tracing from where the ray exits that box.\n"
+             "Requires disjoint (non-overlapping) primitive boxes, checked on load."},
             "brick test after regrouping by box",
             "trace_pipeline_reorder",
             {"reorderBeforeBrickTest", "miss", "intersectBox", ""},

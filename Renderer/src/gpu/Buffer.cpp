@@ -1,5 +1,6 @@
 #include "thesis/gpu/Buffer.h"
 
+#include "thesis/gpu/Barriers.h"
 #include "thesis/gpu/Check.h"
 #include "thesis/gpu/Context.h"
 
@@ -112,6 +113,7 @@ Buffer uploadBuffer(const Context& context, std::span<const std::byte> data, VkB
     context.submitAndWait([&](VkCommandBuffer cmd) {
         const VkBufferCopy region{0, 0, data.size()};
         vkCmdCopyBuffer(cmd, staging.handle(), result.handle(), 1, &region);
+        writesVisibleToLaterCommands(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     });
     return result;
 }

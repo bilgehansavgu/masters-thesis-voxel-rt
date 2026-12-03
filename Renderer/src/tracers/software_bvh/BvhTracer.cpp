@@ -49,8 +49,11 @@ public:
     tracing::TracerText text() const override
     {
         return {"Software BVH",
-                "A tree of boxes (a BVH). Each box encloses a group of bricks and follows the shape of the model. The "
-                "ray skips every box it misses. The GPU uses the same kind of tree, walked by its own units.",
+                "Compute shader walking a CPU-built binary BVH (16-bin Surface Area Heuristic) over tight "
+                "primitive boxes (bricks or leaves). Always descends into the nearer child first and keeps a "
+                "per-thread stack.\n"
+                "Trade-off: tight boxes prune primitives well, but deep binary traversal runs in shader code instead "
+                "of RT cores.",
                 "tree boxes"};
     }
     std::unique_ptr<tracing::IStructureDiagram> diagram(const tracing::DiagramInput& input) const override

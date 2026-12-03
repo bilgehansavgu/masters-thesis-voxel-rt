@@ -8,6 +8,7 @@
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
+#include <implot.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -111,6 +112,7 @@ Gui::Gui(const gpu::Context& context, const Window& window, VkFormat targetForma
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ImPlot::CreateContext(); // the charts of Measurements, Results
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr; // the dock layout is built by the panel each start, not loaded
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
@@ -147,6 +149,7 @@ Gui::~Gui()
 {
     ImGui_ImplVulkan_Shutdown();
     ImGui_ImplGlfw_Shutdown();
+    ImPlot::DestroyContext();
     ImGui::DestroyContext();
     vkDestroyDescriptorPool(device_, descriptorPool_, nullptr);
 }

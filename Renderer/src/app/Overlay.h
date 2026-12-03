@@ -38,8 +38,6 @@ public:
 
     void line(glm::vec3 start, glm::vec3 end, ImU32 colour, float thickness) const;
     void box(const core::Aabb& box, ImU32 colour, float thickness) const;
-    // A rectangle in the horizontal plane at height `y`.
-    void flatRect(glm::vec2 lo, glm::vec2 hi, float y, ImU32 colour, float thickness) const;
     void filledRect(const core::Aabb& box, ImU32 colour) const; // orthographic diagrams only
     void point(glm::vec3 world, ImU32 colour, const char* label) const;
     // A screen-space frame around `box`, at least `minSize` pixels wide, so that a box of a few

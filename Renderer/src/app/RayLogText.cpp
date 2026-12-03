@@ -3,6 +3,7 @@
 #include "thesis/core/GpuTypes.h"
 #include "thesis/shared/Brick2012.h"
 #include "thesis/shared/RayLog.h"
+#include "thesis/tracing/RayLog.h"
 
 #include <format>
 
@@ -35,6 +36,7 @@ RayLogLine describe(const core::RayLogEntry& step, const StructureStepText& stru
     line.t = step.t;
     switch (step.kind) {
     case THESIS_LOG_STRUCTURE_STEP:
+        line.hasT = tracing::structureStepDistance(step).has_value();
         line.text = structureStep(step);
         break;
     case THESIS_LOG_PRIMITIVE:

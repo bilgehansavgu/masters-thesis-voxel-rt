@@ -15,14 +15,14 @@ class HiddenStructureDiagram final : public IStructureDiagram {
 public:
     HiddenStructureDiagram(const DiagramInput& input, WalkText walkText);
 
-    [[nodiscard]] StructureCut cut(float y, int detail) const override;
+    [[nodiscard]] StructureCut cut(const CutPlane& plane, int detail) const override;
     [[nodiscard]] WalkText walkText() const override { return walkText_; }
     // The GPU logs no steps of its own structure: the log holds only the primitives it hands over.
-    [[nodiscard]] std::optional<WalkStep> walkStep(std::span<const core::RayLogEntry> steps, std::size_t i,
-                                                   glm::vec3 origin, glm::vec3 direction, float closest) override;
+    [[nodiscard]] std::optional<WalkStep> walkStep(std::span<const core::RayLogEntry> steps, std::size_t i) override;
 
 private:
     std::vector<core::Aabb> boxes_;
+    PrimitiveWords words_;
     WalkText walkText_;
 };
 

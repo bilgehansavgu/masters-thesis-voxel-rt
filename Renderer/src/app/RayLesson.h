@@ -7,6 +7,7 @@
 #include "thesis/core/Camera.h"
 #include "thesis/encoding/Encoding.h"
 #include "thesis/tracing/RayLog.h"
+#include "thesis/tracing/StructureDiagram.h"
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -34,9 +35,16 @@ struct LessonGeometry {
     std::optional<core::RegularGrid> grid;
     std::vector<encoding::BrickPlace> bricks; // the brick of each primitive; empty without bricks
     std::uint32_t brickSize = 0;
+    // Voxels along one side of a leaf, the cube of a brick that one primitive covers
+    // (encoding::EncodeOptions::leafSize). 0: one primitive per brick.
+    std::uint32_t leafSize = 0;
     // The voxels of the brick at a brick coordinate, or none.
     std::function<std::optional<BrickVoxels>(glm::uvec3)> voxels;
 };
+
+// What one primitive of the scene is: a plain box (no bricks), a brick, or a leaf of a brick. The
+// texts of the window and of the tracer diagrams name primitives by it (tracing::primitiveWords).
+[[nodiscard]] tracing::PrimitiveShape primitiveShape(const LessonGeometry& geometry);
 
 // One recorded event of the ray, as one line of text and what to highlight.
 struct RayEvent {
@@ -70,6 +78,10 @@ struct RayLesson {
     // The brick that holds the hit, for the close-up.
     std::optional<core::Aabb> brickCell; // the whole brick cell (size^3 voxels) in world space
     std::string brickLabel;              // "brick (x, y, z)", its coordinate in the brick grid
+    // With leaves (LessonGeometry::leafSize): the cube of the brick that the primitive of the hit
+    // covers, in leaves from the brick corner, and its side in voxels. None: the primitive is the brick.
+    std::optional<glm::uvec3> leafCube;
+    std::uint32_t leafSize = 0;
     std::optional<BrickVoxels> brickVoxels;
     int heightAxis = 1; // the axis of the columns of that brick (brick2012 layout)
     float voxelSize = 1.0f;
@@ -85,6 +97,11 @@ struct PrimaryRay {
 
 // The distances [t0, t1] (t1 >= t0 >= 0) where the ray is inside `box`, or none (slab test).
 [[nodiscard]] std::optional<glm::vec2> rayBoxInterval(const PrimaryRay& ray, const core::Aabb& box);
+
+// How far along the ray `event` lies: its point, or where the ray leaves its farthest box. The
+// search may test a box behind the final hit (the order is the tracer's, not front to back), so
+// this can exceed lesson.length; the views then draw the ray on, faint, up to it.
+[[nodiscard]] float eventReach(const RayLesson& lesson, const RayEvent& event);
 
 // The ray of `pixel`, its search (`traversal`, from StructureView), and its brick test, from the
 // GPU log of that ray.

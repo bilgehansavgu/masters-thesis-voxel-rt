@@ -12,6 +12,7 @@
 #include "thesis/tracing/TraceKernels.h"
 #include "thesis/tracing/Tracer.h"
 
+#include <format>
 #include <memory>
 #include <utility>
 
@@ -40,17 +41,23 @@ public:
     std::string_view name() const override { return "hardware"; }
     tracing::TracerText text() const override
     {
-        return {"Hardware ray tracing", "The GPU's ray tracing units search a tree (a BVH) that the GPU driver builds "
-                                        "from the brick boxes. The program cannot see the steps of that search."};
+        return {"Hardware BVH, ray query",
+                "Compute shader using inline Vulkan RayQuery: dedicated RT cores walk the GPU's own BVH "
+                "over the tight primitive boxes (bricks or leaves), pausing at each candidate box to run the shared "
+                "brick test.\n"
+                "Finding a hit tightens tMax so hardware prunes farther branches.\n"
+                "Trade-off: hardware tree search with no RT-pipeline stage overhead."};
     }
     std::unique_ptr<tracing::IStructureDiagram> diagram(const tracing::DiagramInput& input) const override
     {
+        const tracing::PrimitiveWords words = tracing::primitiveWords(input.shape);
         return std::make_unique<tracing::HiddenStructureDiagram>(
-            input, tracing::WalkText{
-                       "", "candidate brick from RT traversal",
-                       "Hardware: the driver builds its own BVH from the brick AABBs, and the RT cores walk it. The "
-                       "shader only sees the candidate bricks that the traversal reports, and runs the same brick "
-                       "test as the software tracers."});
+            input, tracing::WalkText{"", std::format("candidate {} from RT traversal", words.one),
+                                     std::format("Hardware: the driver builds its own BVH from the {0} AABBs, and the "
+                                                 "RT cores walk it. The shader only sees the candidate {1} that the "
+                                                 "traversal reports, and runs the same brick test as the software "
+                                                 "tracers.",
+                                                 words.one, words.many)});
     }
 
     tracing::PrepareReport prepare(const tracing::GpuScene& scene) override

@@ -8,16 +8,22 @@
 #include "HitComparison.h"
 #include "VoxelTestHelpers.h"
 
+#include "thesis/core/RayBox.h"
 #include "thesis/encodings/BuiltInEncodings.h"
 #include "thesis/mesh/TriangleMesh.h"
 #include "thesis/shared/Hit.h"
 #include "thesis/shared/RayLog.h"
+#include "thesis/tracing/CutPlane.h"
 #include "thesis/tracing/RayLog.h"
+#include "thesis/tracing/StructureDiagram.h"
 #include "thesis/voxel/Voxelizer.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <glm/glm.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -234,6 +240,75 @@ TEST_CASE("tracers find the voxel that a test of every voxel cube finds", "[gpu]
             }
         }
     }
+
+    CHECK(gpu::validationMessageCount() == validationBefore);
+}
+
+// The same check with every brick cut into leaves (encoding::EncodeOptions::leafSize): each
+// leaf is a primitive of its own, with the box around its voxels, and the brick test walks only
+// inside that box. The tracers must still find the voxel of the cube-by-cube test. The hit then
+// names the leaf, so the comparison takes the brick of that leaf. The counting variant must
+// find the same hits as the timed one.
+TEST_CASE("tracers find the voxel of the cube-by-cube test when bricks are cut into leaves", "[gpu][brick][leaves]")
+{
+    const gpu::Context context(tests::testContextOptions("Thesis leaf test"));
+    const std::uint64_t validationBefore = gpu::validationMessageCount();
+    const encoding::EncodingRegistry encodings = makeEncodings();
+    const workloads::CameraRays cameraRays(context, THESIS_DEFAULT_SHADER_DIR);
+    const tracing::RayBatch batch = tracing::RayBatch::create(context, 128, 96);
+
+    std::size_t leafScenes = 0;
+    for (const NamedModel& input : testModels()) {
+        const tests::CubeByCubeTracer cubeByCube(input.model);
+        std::vector<std::vector<core::Hit>> expected(input.viewpoints.size());
+        // The index of each brick in the model, by its coordinate: what the cube-by-cube test names.
+        std::map<std::uint64_t, std::uint32_t> brickIndex;
+        const auto key = [](glm::uvec3 c) { return c.x + 4096ull * (c.y + 4096ull * c.z); };
+        for (std::size_t i = 0; i < input.model.bricks.size(); ++i)
+            brickIndex[key(input.model.bricks[i].coordinate)] = static_cast<std::uint32_t>(i);
+
+        const std::uint32_t n = input.model.grid.brickSize;
+        for (const std::string& encodingName : encodings.names()) {
+            const auto encoder = encodings.create(encodingName);
+            if (!encoder->splitsLeaves())
+                continue;
+            for (const std::uint32_t leafSize : {n / 2, 2u}) {
+                const encoding::EncodedModel encoded = encoder->encode(input.model, {leafSize});
+                REQUIRE(encoded.scene.primitiveBounds.size() > input.model.bricks.size());
+                const tracing::GpuScene gpuScene = tracing::GpuScene::upload(context, encoded.scene);
+                const tests::HitFindingTracers set = tests::makeHitFindingTracers(context, gpuScene);
+                REQUIRE(set.tracers.size() >= 2);
+                ++leafScenes;
+
+                for (std::size_t view = 0; view < input.viewpoints.size(); ++view) {
+                    const core::CameraFrame camera =
+                        tests::cameraFrame(encoded.scene.bounds, input.viewpoints[view], 4.0f / 3.0f);
+                    const std::vector<core::Ray> rays = tests::generateRays(context, cameraRays, camera, batch);
+                    if (expected[view].empty())
+                        expected[view] = cubeByCube.trace(rays);
+                    for (std::size_t t = 0; t < set.tracers.size(); ++t) {
+                        INFO(input.name << ", " << encodingName << ", leaves of " << leafSize << ", tracer "
+                                        << set.names[t] << ", viewpoint " << view);
+                        const std::vector<core::Hit> hits = tests::traceRays(context, *set.tracers[t], batch);
+                        std::vector<core::Hit> byBrick = hits;
+                        for (core::Hit& hit : byBrick)
+                            if (hit.primitive != core::kNoHit)
+                                hit.primitive = brickIndex.at(key(encoded.bricks.at(hit.primitive).coordinate));
+                        checkAgainst(expected[view], byBrick, true);
+
+                        if (view == 0 && set.tracers[t]->countsWork()) {
+                            std::vector<core::RayWork> work;
+                            const std::vector<core::Hit> counted =
+                                tests::traceRaysCounting(context, *set.tracers[t], batch, work);
+                            const tests::HitComparison same = tests::compareHits(hits, counted, 1e-6f);
+                            CHECK(same.disagreements() + same.primitiveMismatch + same.attributeMismatch == 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    CHECK(leafScenes > 0); // at least one encoding cuts bricks into leaves
 
     CHECK(gpu::validationMessageCount() == validationBefore);
 }
@@ -573,12 +648,13 @@ TEST_CASE("the diagram of a tracer describes its structure and every step of a r
         INFO("tracer " << set.names[t]);
         const tracing::ITracer& tracer = *set.tracers[t];
         CHECK_FALSE(tracer.text().label.empty());
+        CHECK_FALSE(tracer.text().method.empty());
         const auto diagram = tracer.diagram(input);
         REQUIRE(diagram);
 
         const float middle = 0.5f * (scene.bounds.lo.y + scene.bounds.hi.y);
         const int detail = diagram->detail() ? diagram->detail()->initial : 0;
-        const tracing::StructureCut cut = diagram->cut(middle, detail);
+        const tracing::StructureCut cut = diagram->cut(tracing::CutPlane::horizontal(middle), detail);
         CHECK_FALSE(cut.rects.empty());
         CHECK_FALSE(cut.text.empty());
         CHECK_FALSE(cut.legend.empty());
@@ -587,22 +663,147 @@ TEST_CASE("the diagram of a tracer describes its structure and every step of a r
         const std::uint32_t ray = batch.width * (batch.height / 2) + batch.width / 2;
         std::vector<core::RayWork> work;
         tracing::RayLog log;
-        (void)tests::traceRaysCounting(context, *set.tracers[t], batch, work, ray, &log);
+        const std::vector<core::Hit> hits = tests::traceRaysCounting(context, *set.tracers[t], batch, work, ray, &log);
         REQUIRE_FALSE(log.steps.empty());
+        REQUIRE(hits[ray].primitive != core::kNoHit);
+
+        // The shader logs where each step begins along the ray. That point must lie in the box
+        // that the diagram draws for the step, so the window highlights where the GPU really
+        // was, and in the cut of the vertical plane that holds the ray. A step without a point is
+        // a box that the ray misses, or that begins behind the closest hit found so far.
+        const glm::vec3 origin = rays[ray].origin, direction = rays[ray].direction;
+        const tracing::CutPlane plane = tracing::CutPlane::vertical(origin, direction);
+        // WHY: the point of a step is where the ray enters a cell or box, on one of its faces.
+        // Rounding puts it a little to either side of that face.
+        const float margin = 1e-4f * glm::length(scene.bounds.hi - scene.bounds.lo);
+        const auto holds = [&](glm::vec2 lo, glm::vec2 hi, glm::vec2 point) {
+            return point.x >= lo.x - margin && point.x <= hi.x + margin && point.y >= lo.y - margin &&
+                   point.y <= hi.y + margin;
+        };
         diagram->beginWalk();
         std::uint32_t walkSteps = 0;
+        float closest = std::numeric_limits<float>::infinity();
         for (std::size_t i = 0; i < log.steps.size(); ++i) {
-            if (const auto step = diagram->walkStep(log.steps, i, rays[ray].origin, rays[ray].direction,
-                                                    std::numeric_limits<float>::infinity())) {
-                ++walkSteps;
-                CHECK_FALSE(step->label.empty());
-                CHECK_FALSE(step->boxes.empty());
+            if (log.steps[i].kind == THESIS_LOG_CLOSER_HIT)
+                closest = std::min(closest, log.steps[i].t);
+            const auto step = diagram->walkStep(log.steps, i);
+            if (!step)
+                continue;
+            ++walkSteps;
+            INFO("structure step " << walkSteps);
+            CHECK_FALSE(step->label.empty());
+            CHECK_FALSE(step->boxes.empty());
+            for (const core::Aabb& box : step->boxes) {
+                if (!step->t) {
+                    const auto inside = core::rayBoxInterval(origin, direction, {box.lo + margin, box.hi - margin});
+                    CHECK((!inside || inside->x + margin >= closest));
+                    continue;
+                }
+                const glm::vec3 point = origin + *step->t * direction;
+                INFO("t = " << *step->t);
+                CHECK(glm::all(glm::greaterThanEqual(point, box.lo - margin)));
+                CHECK(glm::all(glm::lessThanEqual(point, box.hi + margin)));
+                const auto rect = plane.cut(box);
+                REQUIRE(rect);
+                CHECK(holds(rect->lo, rect->hi, plane.coordinates(point)));
             }
         }
         if (tracer.countsStructureSteps())
             CHECK(walkSteps == work[ray].structureSteps);
         else
             CHECK(walkSteps == 0);
+
+        // The cut along the ray shows the structure where the ray finds its hit: the hit lies in
+        // one of its rectangles (a cell, cube or box that holds the brick of the hit).
+        const tracing::StructureCut alongRay = diagram->cut(plane, detail);
+        CHECK_FALSE(alongRay.text.empty());
+        const glm::vec2 hit = plane.coordinates(origin + hits[ray].t * direction);
+        CHECK(std::any_of(alongRay.rects.begin(), alongRay.rects.end(),
+                          [&](const tracing::CutRect& rect) { return holds(rect.lo, rect.hi, hit); }));
+    }
+    CHECK(gpu::validationMessageCount() == validationBefore);
+}
+
+namespace {
+
+// True if `text` says "leaf" for anything but a leaf of a brick ("leaf box"). A leaf node of a
+// tree is a "BVH leaf" or an "octree leaf", so the two never read alike.
+bool hasBareLeaf(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (std::size_t at = text.find("leaf"); at != std::string::npos; at = text.find("leaf", at + 1)) {
+        const bool box = text.compare(at, 8, "leaf box") == 0;
+        const bool tree =
+            (at >= 4 && text.compare(at - 4, 4, "bvh ") == 0) || (at >= 7 && text.compare(at - 7, 7, "octree ") == 0);
+        if (!box && !tree)
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
+// The texts of a diagram name the primitives as the window says the scene has them
+// (tracing::DiagramInput::shape): bricks, leaf boxes of bricks cut into leaves, or plain boxes.
+TEST_CASE("the diagram of a tracer names the primitives by their shape", "[gpu][brick][diagram][leaves]")
+{
+    const gpu::Context context(tests::testContextOptions("Thesis diagram words test"));
+    const std::uint64_t validationBefore = gpu::validationMessageCount();
+    const encoding::EncodingRegistry encodings = makeEncodings();
+    const workloads::CameraRays cameraRays(context, THESIS_DEFAULT_SHADER_DIR);
+    const tracing::RayBatch batch = tracing::RayBatch::create(context, 128, 96);
+
+    const voxel::VoxelModel model = voxel::voxelize(mesh::makeSphere({0.0f, 0.0f, 0.0f}, 1.0f, 48),
+                                                    {64, 16, voxel::VoxelizationRule::Conservative});
+    const auto encoder = encodings.create(encodings.defaultName());
+    REQUIRE(encoder->splitsLeaves());
+    const core::Scene scene = encoder->encode(model, {4}).scene;
+    const tracing::GpuScene gpuScene = tracing::GpuScene::upload(context, scene);
+    const tests::HitFindingTracers set = tests::makeHitFindingTracers(context, gpuScene);
+    const core::CameraFrame camera = tests::cameraFrame(scene.bounds, {35.0f, 30.0f, 0.7f}, 4.0f / 3.0f);
+    (void)tests::generateRays(context, cameraRays, camera, batch);
+    const std::uint32_t ray = batch.width * (batch.height / 2) + batch.width / 2;
+    const float middle = 0.5f * (scene.bounds.lo.y + scene.bounds.hi.y);
+
+    for (std::size_t t = 0; t < set.tracers.size(); ++t) {
+        std::vector<core::RayWork> work;
+        tracing::RayLog log;
+        (void)tests::traceRaysCounting(context, *set.tracers[t], batch, work, ray, &log);
+        REQUIRE_FALSE(log.steps.empty());
+
+        for (const tracing::PrimitiveShape shape :
+             {tracing::PrimitiveShape::Box, tracing::PrimitiveShape::Brick, tracing::PrimitiveShape::Leaf}) {
+            INFO("tracer " << set.names[t] << ", primitives called " << tracing::primitiveWords(shape).many);
+            const auto diagram =
+                set.tracers[t]->diagram({scene.primitiveBounds, scene.bounds, scene.primitiveGrid, shape});
+            REQUIRE(diagram);
+            const int detail = diagram->detail() ? diagram->detail()->initial : 0;
+            const tracing::StructureCut cut = diagram->cut(tracing::CutPlane::horizontal(middle), detail);
+
+            // What a full rectangle is: it names the primitives of the scene, and no other kind.
+            std::vector<std::string> texts{cut.text};
+            for (const tracing::StructureCut::LegendEntry& entry : cut.legend) {
+                texts.push_back(entry.text);
+                if (entry.kind != tracing::CutRect::Kind::Full)
+                    continue;
+                INFO("legend: " << entry.text);
+                const bool leafBoxes = entry.text.find("eaf box") != std::string::npos;
+                const bool bricks = entry.text.find("rick") != std::string::npos;
+                CHECK(leafBoxes == (shape == tracing::PrimitiveShape::Leaf));
+                CHECK(bricks == (shape == tracing::PrimitiveShape::Brick));
+            }
+            const tracing::WalkText walk = diagram->walkText();
+            texts.insert(texts.end(), {walk.stepName, walk.brickTest, walk.tooltip});
+            diagram->beginWalk();
+            for (std::size_t i = 0; i < log.steps.size(); ++i)
+                if (const auto step = diagram->walkStep(log.steps, i))
+                    texts.push_back(step->label);
+            for (const std::string& text : texts) {
+                INFO("text: " << text);
+                CHECK_FALSE(hasBareLeaf(text));
+            }
+        }
     }
     CHECK(gpu::validationMessageCount() == validationBefore);
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Runs the benchmark for a list of cases and writes one table from the results files.
 
-A case is one scene: a voxel model, an encoding, a brick size and a camera orbit. The benchmark
+A case is one scene: a voxel model, an encoding, a brick size and a camera orbit. A configuration
+of the plan may also give a `leaf_size` (`--leaf-size`); without it each brick is one primitive. The benchmark
 (`thesis_renderer --benchmark`) runs every tracer on that scene and writes one results file for
 each tracer. This script
 
@@ -42,6 +43,7 @@ COLUMNS = [
     ("model", lambda r: r["model"]),
     ("encoding", lambda r: r["encoding"]),
     ("brick", lambda r: r["brick_size"]),
+    ("leaf", lambda r: r.get("leaf_size", "")),
     ("orbit", lambda r: r["orbit"]),
     ("ray order", lambda r: r.get("ray_order", "")),
     ("tracer", lambda r: r["tracer"]),
@@ -51,7 +53,7 @@ COLUMNS = [
     ("Mrays/s", lambda r: fixed(r.get("mrays_per_second"), 0)),
     ("hit %", lambda r: fixed(r.get("hit_percent"), 1)),
     ("structure steps", lambda r: fixed(r.get("structure_steps"), 2)),
-    ("brick tests", lambda r: fixed(r.get("primitive_tests"), 2)),
+    ("primitive tests", lambda r: fixed(r.get("primitive_tests"), 2)),  # one per brick, or per leaf
     ("mipmap cells", lambda r: fixed(r.get("mipmap_cells"), 2)),
     ("mipmap skips", lambda r: fixed(r.get("mipmap_skips"), 2)),
     ("cells", lambda r: fixed(r.get("cells"), 2)),
@@ -76,7 +78,8 @@ def mib(value):
 
 def case_id(case):
     # The orbit stays the last part: row_of reads it from there.
-    return f"{case['model_name']}_{case['encoding']}_b{case['brick_size']}_{case['ray_order']}_{case['orbit']}"
+    leaf = f"_l{case['leaf_size']}" if case.get("leaf_size") else ""
+    return f"{case['model_name']}_{case['encoding']}_b{case['brick_size']}{leaf}_{case['ray_order']}_{case['orbit']}"
 
 
 def cases_of(plan):
@@ -94,7 +97,8 @@ def cases_of(plan):
                                   "camera": camera,
                                   "ray_order": ray_order,
                                   "encoding": configuration["encoding"],
-                                  "brick_size": configuration["brick_size"]})
+                                  "brick_size": configuration["brick_size"],
+                                  "leaf_size": configuration.get("leaf_size")})
     return cases
 
 
@@ -103,6 +107,8 @@ def run_benchmark(case, tracers, incoming, extra):
     command = [str(RENDERER), "--benchmark", "--model", case["model"], "--encoding", case["encoding"],
                "--brick-size", str(case["brick_size"]), "--camera", *[str(v) for v in case["camera"]],
                "--ray-order", case.get("ray_order", "rows"), "--output", str(incoming), *extra]
+    if case.get("leaf_size"):
+        command += ["--leaf-size", str(case["leaf_size"])]
     if tracers:
         command += ["--tracer", *tracers]
     done = subprocess.run(command, capture_output=True, text=True)
@@ -177,6 +183,8 @@ def row_of(path):
         "model": scene["name"],
         "encoding": scene["encoding"],
         "brick_size": scene["brick_size"],
+        # --leaf-size as given; 0 or none (a file from before the leaves): one primitive per brick.
+        "leaf_size": scene.get("leaf_size") or scene["brick_size"],
         "orbit": orbit,
         "ray_order": run["config"].get("ray_order", "rows"),
         "tracer": tracer,
@@ -224,7 +232,8 @@ def skipped_rows(folder):
             if len(parts) == 3 and parts[1] == "skipped:" and parts[0] not in seen:
                 seen.add(parts[0])
                 rows.append({"model": case["model_name"], "encoding": case["encoding"],
-                             "brick_size": case["brick_size"], "orbit": case["orbit"],
+                             "brick_size": case["brick_size"],
+                             "leaf_size": case.get("leaf_size") or case["brick_size"], "orbit": case["orbit"],
                              "ray_order": case.get("ray_order", "rows"), "tracer": parts[0],
                              "note": "skipped: " + parts[2]})
     return rows
@@ -237,7 +246,7 @@ def write_table(folder):
         sys.exit(f"{folder}: no results files")
     # The time above the null tracer of the same case.
     def scene_of(r):
-        return r["model"], r["encoding"], r["brick_size"], r["orbit"], r.get("ray_order", "rows")
+        return r["model"], r["encoding"], r["brick_size"], r["leaf_size"], r["orbit"], r.get("ray_order", "rows")
 
     floor = {scene_of(r): r["trace_ms"] for r in rows if r["tracer"] == "null"}
     for row in rows:
@@ -247,8 +256,8 @@ def write_table(folder):
     commits = sorted({row["commit"] for row in rows})
     devices = sorted({row["device"] for row in rows})
     rows += skipped_rows(folder)
-    rows.sort(key=lambda r: (r["model"], r["orbit"], r["brick_size"], r["encoding"], r.get("ray_order", "rows"),
-                             r["tracer"]))
+    rows.sort(key=lambda r: (r["model"], r["orbit"], r["brick_size"], -r["leaf_size"], r["encoding"],
+                             r.get("ray_order", "rows"), r["tracer"]))
 
     headings = [heading for heading, _ in COLUMNS]
     lines = [[str(value(row)) for _, value in COLUMNS] for row in rows]

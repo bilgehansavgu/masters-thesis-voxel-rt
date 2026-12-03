@@ -11,7 +11,9 @@
  *
  * Buffers (bindings below):
  *   header       BrickModelHeader: grid origin, voxel size, N, brick count, layout number
- *   brick table  one BrickRecord per brick: position, primary axis, where its data starts
+ *   brick table  one BrickRecord per primitive: position, primary axis, where its brick's data
+ *                starts. A brick cut into leaves (several primitives) has one copy per leaf,
+ *                one after the other.
  *   cells        N * N cells per brick
  *   indirection  16-bit words, see below
  *   attributes   split layout only: 16-bit normals
@@ -48,7 +50,8 @@
  *   Mipmap cell: bits 0..5 the lowest height of a filled voxel in the columns of the square,
  *   bits 6..11 the highest. A square without a filled voxel has lowest 63 and highest 0.
  *   Every brick has (N * N - 4) / 3 mipmap cells, level 1 first. The cells of brick b start at
- *   word b * (N * N - 4) / 3, so the brick record needs no field for them. Cell (x, y) of
+ *   word b * (N * N - 4) / 3, so the brick record needs no field for them: b is its cell base
+ *   divided by N * N. Cell (x, y) of
  *   level L is at THESIS_MIP_LEVEL_START(N, L) + x + (N >> L) * y inside the brick's part.
  */
 #ifndef THESIS_SHARED_BRICK2012_H

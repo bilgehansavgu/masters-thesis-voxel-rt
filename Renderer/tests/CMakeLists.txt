@@ -12,8 +12,10 @@ add_executable(thesis_tests
     TestEncodings.cpp
     TestNormals.cpp
     TestRayOrder.cpp
+    TestResultsFile.cpp
     TestSearchStructures.cpp
     TestShaderLayouts.cpp
+    TestStructureCuts.cpp
     TestViewLegend.cpp
     TestVoxel.cpp
     TestWorkSummary.cpp

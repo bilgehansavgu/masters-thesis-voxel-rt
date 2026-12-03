@@ -4,26 +4,43 @@ import types;
 
 // Returns true if `ray` enters `box` at a distance t with tMin <= t <= tMax. `face` is the side
 // the ray enters through: 0..5 = -X, +X, -Y, +Y, -Z, +Z.
-// Rays that start inside the box report no hit for it (cameras are outside).
+// Rays that start inside the box report no hit for it (cameras are outside). A direction
+// component of zero is a case of its own, as in clipRayToBox: a ray in the plane of a side
+// runs inside the box along that axis.
 public bool intersectAabb(Ray ray, Aabb box, out float t, out uint face)
 {
     t = 0.0;
     face = 0;
 
-    float3 inverseDirection = 1.0 / ray.direction;
-    float3 t0 = (box.lo() - ray.origin) * inverseDirection;
-    float3 t1 = (box.hi() - ray.origin) * inverseDirection;
-    float3 tNear = min(t0, t1);
-    float3 tFar = max(t0, t1);
-    float tEnter = max(max(tNear.x, tNear.y), tNear.z);
-    float tExit = min(min(tFar.x, tFar.y), tFar.z);
+    const float3 lo = box.lo();
+    const float3 hi = box.hi();
+    float tEnter = -kNever;
+    float tExit = kNever;
+    uint enterAxis = 0;
+    for (uint axis = 0; axis < 3; ++axis)
+    {
+        if (ray.direction[axis] == 0.0)
+        {
+            if (ray.origin[axis] < lo[axis] || ray.origin[axis] > hi[axis])
+                return false;
+            continue;
+        }
+        const float tA = (lo[axis] - ray.origin[axis]) / ray.direction[axis];
+        const float tB = (hi[axis] - ray.origin[axis]) / ray.direction[axis];
+        const float tNear = min(tA, tB);
+        if (tNear > tEnter) // on a tie, the first axis: x, then y, then z
+        {
+            tEnter = tNear;
+            enterAxis = axis;
+        }
+        tExit = min(tExit, max(tA, tB));
+    }
 
     if (tEnter > tExit || tEnter < ray.tMin || tEnter > ray.tMax)
         return false;
 
-    uint axis = (tEnter == tNear.x) ? 0 : ((tEnter == tNear.y) ? 1 : 2);
     t = tEnter;
-    face = axis * 2 + (ray.direction[axis] > 0.0 ? 0 : 1);
+    face = enterAxis * 2 + (ray.direction[enterAxis] > 0.0 ? 0 : 1);
     return true;
 }
 
@@ -51,15 +68,17 @@ public bool clipRayToBox(Ray ray, float3 lo, float3 hi, out float tEnter, out fl
     return tEnter <= tExit;
 }
 
-// 1 / direction for box tests that run many times for one ray. A component of zero becomes a
-// very small number, so the result is very large and finite. The products in boxEntry then
-// never give "not a number".
+// What safeInverse gives for a direction component of (almost) zero: very large and finite.
+static const float kFlatInverse = 1.0e20;
+
+// 1 / direction for box tests that run many times for one ray. A component of (almost) zero
+// becomes kFlatInverse, so the products in boxEntry never give "not a number".
 public float3 safeInverse(float3 direction)
 {
-    const float tiny = 1.0e-20;
-    return float3(1.0 / (abs(direction.x) < tiny ? tiny : direction.x),
-                  1.0 / (abs(direction.y) < tiny ? tiny : direction.y),
-                  1.0 / (abs(direction.z) < tiny ? tiny : direction.z));
+    const float tiny = 1.0 / kFlatInverse;
+    return float3(abs(direction.x) < tiny ? kFlatInverse : 1.0 / direction.x,
+                  abs(direction.y) < tiny ? kFlatInverse : 1.0 / direction.y,
+                  abs(direction.z) < tiny ? kFlatInverse : 1.0 / direction.z);
 }
 
 // The distance at which the ray enters the box from `lo` to `hi`, or kNever if it misses the
@@ -69,8 +88,19 @@ public float boxEntry(float3 origin, float3 inverseDirection, float3 lo, float3 
 {
     const float3 t0 = (lo - origin) * inverseDirection;
     const float3 t1 = (hi - origin) * inverseDirection;
-    const float3 tNear = min(t0, t1);
-    const float3 tFar = max(t0, t1);
+    float3 tNear = min(t0, t1);
+    float3 tFar = max(t0, t1);
+    // A flat axis (direction component of zero) runs the ray parallel to its two sides: between
+    // them for every t, or for none. For an origin on a side the product above is 0, no distance
+    // at all, and the box would be lost; as in clipRayToBox, the origin decides instead.
+    for (uint axis = 0; axis < 3; ++axis)
+    {
+        if (inverseDirection[axis] == kFlatInverse && origin[axis] >= lo[axis] && origin[axis] <= hi[axis])
+        {
+            tNear[axis] = -kNever;
+            tFar[axis] = kNever;
+        }
+    }
     const float tEnter = max(max(max(tNear.x, tNear.y), tNear.z), tMin);
     const float tExit = min(min(min(tFar.x, tFar.y), tFar.z), tMax);
     return tEnter <= tExit ? tEnter : kNever;

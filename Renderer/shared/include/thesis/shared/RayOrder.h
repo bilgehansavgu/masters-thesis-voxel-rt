@@ -1,16 +1,30 @@
 /* Side: Shared */
-/* Where the ray of pixel (x, y) sits in the ray list: the ONLY place this rule is written.
+/* ============================================================================
+ * READING ORDER: FILE 1C (after Hit.h)
+ * ============================================================================
+ * PURPOSE:
+ * Maps 2D image pixel `(x, y)` to its 1D index in the flat `gRays` and `gHits`
+ * GPU buffers. Read by `camera_rays.slang` (writes rays), `shade*.slang` (reads
+ * hits back into pixels), and C++ (when picking a pixel to inspect).
+ * Tracers NEVER include this file — to every tracer, `gRays` is a flat 1D array!
  *
- * Read by the camera ray workload (writes the rays), the shading shaders (read the hits back into
- * an image) and C++ (picks the ray of a pixel). Tracers never use it: for them the list is flat.
- * Like Bindings.h, this file may contain nothing but #defines and comments.
- *
- * A GPU runs 32 neighbouring threads of a list together (a warp). The order decides which 32
- * pixels that is:
- *   ROWS   row by row: one warp is 32 pixels of one row.
- *   TILES  bands of 4 rows; inside a band, blocks of 8 columns, each block row by row. One warp
- *          is a tile of 8 x 4 pixels, whose rays point in more similar directions. At the right
- *          and bottom edge the blocks are narrower or lower, so every image size works.
+ * GPU HARDWARE CONCEPT — WARP COHERENCE (`ROWS` vs. `TILES`):
+ * On NVIDIA GPUs, threads execute in lockstep groups of 32 called a WARP
+ * (threads `0..31`, `32..63`, ...). All 32 threads in a warp share one program
+ * counter and wait until the SLOWEST thread in the warp finishes!
+ *   - `ROWS (0)`:
+ *     Consecutive threads `0..31` map to a `32 x 1` horizontal strip of pixels.
+ *     If a thin vertical edge crosses the strip, half the warp hits geometry and
+ *     half misses into the sky, causing warp divergence.
+ *   - `TILES (1)`:
+ *     Divides the image into horizontal bands of 4 rows, split into `8 x 4` tiles
+ *     (= 32 pixels = 1 exact warp!). Because an `8 x 4` 2D patch is much more
+ *     spatially compact than a `32 x 1` line, all 32 rays in a warp point in very
+ *     similar directions, traverse the same BVH/octree nodes, and hit the same
+ *     voxel bricks in L1 cache!
+ *   - Edge handling: `THESIS_RAY_ORDER_MIN` clamps partial tiles at the right and
+ *     bottom edges so any `(width, height)` works with zero wasted buffer slots.
+ * ============================================================================
  */
 #ifndef THESIS_SHARED_RAY_ORDER_H
 #define THESIS_SHARED_RAY_ORDER_H

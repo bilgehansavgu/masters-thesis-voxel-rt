@@ -1,6 +1,17 @@
-// The stored min/max mipmap of the 2012 brick format (Reichl et al. 2012, section 4.1). Used by
-// the primitive kinds brick2012_inline_mip and brick2012_split_mip.
-// Bits and the place of each cell: thesis/shared/Brick2012.h. Encoder: src/encodings/brick2012.
+// ============================================================================
+// READING ORDER: FILE 22D (after brick2012_split.slang)
+// ============================================================================
+// PURPOSE:
+// `StoredMipmap : IBrickMipmap` — reads 16-bit `[lowest, highest]` height bounds
+// from `gBrickMipmap` (binding 14) for `brick2012_inline_mip` / `brick2012_split_mip`.
+//
+// LEAF-BOX TRICK (line 24):
+// Notice `const uint brickNumber = brick.cellBase / (brickSize * brickSize);`!
+// When a brick is split into sub-brick leaves (`leafSize < N`), `primitiveId` is
+// the LEAF index, NOT the brick index — so using `primitiveId` directly would
+// index the wrong mipmap! Computing `brickNumber` from `brick.cellBase` works for
+// BOTH whole bricks AND sub-brick leaves with zero extra fields in `BrickRecord`!
+// ============================================================================
 
 import brick2012;
 #include "thesis/shared/Bindings.h"

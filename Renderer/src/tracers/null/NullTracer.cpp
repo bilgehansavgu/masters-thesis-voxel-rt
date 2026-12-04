@@ -1,3 +1,27 @@
+// ============================================================================
+// READING ORDER: FILE 26A (after TracePipelines.h)
+// ============================================================================
+// PURPOSE:
+// The "control experiment" baseline tracer (`null`). It does NOT search the
+// scene at all — every GPU thread simply reads one 32-byte Ray and writes one
+// 16-byte Miss Hit.
+//
+// WHY HAVE A NULL TRACER IN A THESIS BENCHMARK?
+// Every real tracer must pay the mandatory DRAM bandwidth cost of streaming
+// `gRays` in and `gHits` out (48 bytes per ray). Measuring `null` gives the
+// lower bound (memory-traffic floor) for the ray batch itself.
+//
+// NOTE ON INTERPRETING THE BASELINE:
+// GPUs hide memory latency by overlapping DRAM fetches with ALU/search work,
+// so real tracer time is NOT strictly `null_time + search_time`. As `text()`
+// warns below, `(tracer - null)` is an informative hint, never a denominator
+// for speedup ratios.
+//
+// Also notice how tiny a plugin implementation is: `NullTracer` implements
+// `tracing::ITracer` inside an anonymous `namespace {}` (internal linkage) and
+// exposes a single `thesis::plugins::registerNullTracer` function!
+// ============================================================================
+
 // Null tracer: a measurement baseline, not a real tracer.
 //
 // It does the part every tracer must do (read each ray, write a hit) and nothing else; every

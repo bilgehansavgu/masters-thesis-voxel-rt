@@ -2,6 +2,30 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 13A (with ColumnBrick.cpp as File 13B)
+// ============================================================================
+// PURPOSE:
+// Converts a 3D N x N x N `VoxelBrick` into the 2D N x N primary-grid column
+// representation of Reichl et al. (2012) BEFORE packing into `inline` or `split`
+// bit layouts.
+//
+// CORE IDEA OF THE 2012 FORMAT:
+//   1. Pick the brick's **primary axis** `a in {0=X, 1=Y, 2=Z}` (`choosePrimaryAxis`)
+//      aligned with the dominant surface normal inside the brick.
+//   2. Project the 3D brick along axis `a` onto an `N x N` 2D grid of columns `(u, v)`.
+//   3. Because surface shells face the primary axis, most columns contain either:
+//        - 0 voxels (`EMPTY` cell),
+//        - 1 voxel  (`HEIGHT` cell — single height value!), or
+//        - >=2 voxels (`POINTER` cell — stored as contiguous vertical `Run{start, length}`s).
+//
+// C++20 SYNTAX NOTE (`std::span` + CSR Flat Arrays):
+// Instead of storing `N * N` separate heap-allocated `std::vector<Run>`s (which
+// causes thousands of tiny allocations), `ColumnBrick` stores ALL runs in one flat
+// `runs_` vector + an end-offset prefix array `runEnd_`, and returns lightweight
+// non-owning views (`std::span<const Run>`) for any cell in O(1)!
+// ============================================================================
+
 #include "thesis/voxel/VoxelModel.h"
 
 #include <glm/vec3.hpp>

@@ -1,24 +1,19 @@
+// ============================================================================
+// READING ORDER: FILE 21 (THE TWO-STAGE PRIMITIVE CONTRACT)
+// ============================================================================
 // Primitive kind "box": every primitive is a solid axis-aligned box.
 //
-// THE PRIMITIVE CONTRACT. Every primitive kind (box, the voxel brick layouts) provides, in a
-// file named primitive.slang in its own folder:
+// Every primitive kind (`box`, `bitmask`, `brick2012_*`) implements two functions
+// in `shaders/primitives/<kind>/primitive.slang`:
+//   1. `intersectPrimitive(Ray, uint primitiveId, out PrimitiveHit, inout WorkCounter)`
+//      Called for every candidate AABB the outer search structure reaches.
+//   2. `primitiveAttributes(uint primitiveId, PrimitiveHit, inout WorkCounter)`
+//      Called ONCE per ray for the winning hit (`ClosestHit::finish()`) to return
+//      `Hit.attributes` (normal + `THESIS_HIT_HAS_NORMAL`, or `0` for plain boxes).
 //
-//   bool intersectPrimitive(Ray ray, uint primitiveId, out PrimitiveHit hit, inout WorkCounter work)
-//       Returns true if `ray` hits primitive `primitiveId` with tMin <= t <= tMax, and the
-//       closest such hit. A tracer calls it for every primitive whose box the ray touches.
-//
-//   uint primitiveAttributes(uint primitiveId, PrimitiveHit hit, inout WorkCounter work)
-//       Returns what the kind stores for the hit point, as the bits of Hit.attributes
-//       (thesis/shared/Hit.h). A tracer calls it once for each ray, for the closest hit only.
-//
-// PrimitiveHit is in shaders/common/types.slang. WorkCounter (shaders/common/work.slang) counts
-// the work for diagnosis and costs nothing in the timed shaders. Binding 8 of set 0 holds the
-// bounds (gPrimitiveBounds in shaders/common/bounds.slang). Bindings 9..15 are the kind's own data, uploaded from
-// core::Scene::primitiveData.
-//
-// Every tracer is compiled once per kind and only calls these two, through ClosestHit
-// (shaders/common/closest.slang). A new kind changes what is inside a primitive without
-// touching any tracer.
+// Every tracer compiles once per primitive kind (`import primitive;`) — changing
+// what lives inside a box NEVER touches any tracer!
+// ============================================================================
 
 import types;
 import work;

@@ -2,6 +2,19 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 5A (with Camera.cpp as File 5B)
+// ============================================================================
+// PURPOSE:
+// Defines the two camera representations:
+//   - `CameraFrame`: The pre-scaled pinhole camera basis (`origin`, `forward`,
+//     `right`, `up`) uploaded to `camera_rays.slang` each frame so every pixel
+//     computes `normalize(forward + ndcX * right + ndcY * up)` in 2 multiply-adds!
+//   - `OrbitCamera`: Interactive & benchmark camera controlled by spherical
+//     angles (`yawDegrees`, `pitchDegrees`, `distance` around `target`), plus
+//     first-person fly controls (`turnInPlace`, `fly`) that carry `target` along.
+// ============================================================================
+
 #include "thesis/core/Scene.h"
 
 #include <glm/vec3.hpp>

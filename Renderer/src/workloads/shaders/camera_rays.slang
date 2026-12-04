@@ -1,3 +1,24 @@
+// ============================================================================
+// READING ORDER: FILE 32 (after trace_pipeline_reorder.slang)
+// ============================================================================
+// PURPOSE:
+// Stage 1 of every rendered frame: turns the pinhole camera basis vectors
+// (`Camera::frame()`, FILE 5A/5B) into a 1D list of primary rays (`gRays`).
+//
+// KEY THESIS DETAIL — `THESIS_RAY_INDEX(rayOrder, x, y, width, height)`:
+// Notice line 39 does NOT just write `gRays[y * width + x]`!
+// Instead it uses the shared macro from `RayOrder.h` (FILE 1C):
+//   - Row-major order: 32 threads in a warp trace a thin 32x1 horizontal strip
+//     across the screen.
+//   - Tiled (8x4) order: 32 threads in a warp trace a compact 8x4 pixel tile!
+//     Adjacent pixels in 2D hit the SAME bricks and share the SAME BVH/octree
+//     branches, dramatically cutting warp divergence and L1 cache thrashing!
+//
+// Because every compute tracer simply indexes `gRays[threadId.x]`, changing
+// `gCamera.rayOrder` lets us benchmark Row vs. Tiled ray coherence across ALL
+// tracers without touching a single tracer shader!
+// ============================================================================
+
 // Ray workload: one primary ray per pixel from a pinhole camera, written in the ray order of the
 // batch (thesis/shared/RayOrder.h).
 

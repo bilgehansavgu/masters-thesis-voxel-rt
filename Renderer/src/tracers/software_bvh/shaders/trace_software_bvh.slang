@@ -1,3 +1,35 @@
+// ============================================================================
+// READING ORDER: FILE 29E (after BvhTracer.cpp)
+// ============================================================================
+// PURPOSE:
+// GPU compute shader implementing classic **near-child-first ordered stack
+// BVH traversal** with **early culling on pop**.
+//
+// STUDY THESE 3 CLASSIC GPU BVH OPTIMIZATIONS IN THE LOOP BELOW:
+//   1. **Precomputed `inverseDirection = safeInverse(ray.direction)`**:
+//      Replacing division with multiplication in `boxEntry` (FILE 19A) turns
+//      every child AABB slab test into 6 fused multiply-adds (FMAs).
+//   2. **Near-child-first descent (`firstIsNearer = entryFirst <= entrySecond`)**:
+//      When a ray hits BOTH children, we immediately descend into the nearer
+//      child and push only the FARTHER child onto `stackNode` / `stackEntry`.
+//      Why? Two huge wins:
+//        (a) Finding a close hit early shrinks `closest.t` fast.
+//        (b) The stack never exceeds `depth` entries (guaranteed <= 64).
+//   3. **Distance culling on stack pop (`if (stackEntry[stackSize] < closest.t)`)**:
+//      Because we saved each deferred child's `entry` distance on the stack,
+//      if `closest.t` shrank while exploring the nearer subtree, we SKIP the
+//      farther subtree completely WITHOUT even re-reading its `BvhNode` from
+//      VRAM!
+//
+// COMPARE WITH `software_octree` (FILE 28E):
+//   - Octree visits disjoint space-partitioning cubes strictly front-to-back
+//     with tiny 4-byte nodes, so a hit inside a cube terminates immediately —
+//     but its boxes are axis-aligned powers of two, looser around bricks.
+//   - BVH wraps primitives in tight AABBs (pruning empty corners!) and can
+//     handle arbitrary overlapping boxes, at the cost of 32-byte nodes, a
+//     64-entry stack (higher register pressure!), and occasional overlap.
+// ============================================================================
+
 // BVH tracer: our own bounding volume hierarchy, walked in a compute shader.
 //
 // The BVH is a binary tree of boxes (Bvh.h). An inner node has two children, a leaf has one

@@ -1,3 +1,26 @@
+// ============================================================================
+// READING ORDER: FILE 29C (after Bvh.h)
+// ============================================================================
+// PURPOSE:
+// Top-down **16-bin Surface Area Heuristic (SAH)** BVH builder (Wald 2007).
+//
+// WHAT IS THE SURFACE AREA HEURISTIC (SAH) AND WHY DOES IT WORK?
+// Suppose a random ray hits parent box $P$. By geometric probability, the chance
+// that the ray also hits a child box $C \subseteq P$ is proportional to
+// $\text{Area}(C) / \text{Area}(P)$!
+// Therefore, the expected traversal cost of splitting primitives into Left ($L$)
+// and Right ($R$) halves is minimized when we minimize:
+//   $$\text{Cost}(L, R) \propto \text{Area}(B_L) \cdot N_L + \text{Area}(B_R) \cdot N_R$$
+// (Notice `halfArea()` drops the constant factor 2 because we only compare costs!)
+//
+// WHY BINNED SAH (16 BINS PER AXIS) INSTEAD OF EXACT SORTING?
+// Exact SAH tests every primitive boundary ($O(N \log^2 N)$). Binned SAH
+// buckets primitive centroids into `kBins = 16` uniform slots along X, Y, Z,
+// computes suffix costs right-to-left (`costOfSecondHalf`) and prefix costs
+// left-to-right in $O(kBins)$ time, and runs `std::partition` in place on the
+// `order` index array! That gives near-optimal trees in $O(N \log N)$ time.
+// ============================================================================
+
 #include "thesis/tracers/software_bvh/Bvh.h"
 
 #include "thesis/tracers/software_bvh/BvhShared.h"

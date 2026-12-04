@@ -2,6 +2,16 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 16B (after BitmaskShared.h, before BitmaskEncoding.cpp)
+// ============================================================================
+// PURPOSE:
+// CPU mirrors of `BitmaskModelHeader` (48 B, binding 9) and `BitmaskBrickRecord`
+// (8 B, binding 10) verified against `shaders/primitives/bitmask/primitive.slang`.
+// Because `masks` and `rowCounts` have fixed sizes per brick, `BitmaskBrickRecord`
+// only needs `position` and `normalBase`!
+// ============================================================================
+
 #include <glm/vec3.hpp>
 
 #include <cstdint>

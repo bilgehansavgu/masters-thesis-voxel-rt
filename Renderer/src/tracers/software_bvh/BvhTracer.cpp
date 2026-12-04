@@ -1,3 +1,13 @@
+// ============================================================================
+// READING ORDER: FILE 29D (after Bvh.cpp)
+// ============================================================================
+// PURPOSE:
+// The `software_bvh` tracer plugin. Downloads primitive bounds, runs
+// `buildBvh(boxes)` on CPU, checks that `bvh.depth <= THESIS_BVH_STACK_SIZE`
+// (64), uploads the flat `BvhNode` buffer, and dispatches `trace_software_bvh`
+// via `TraceKernels`.
+// ============================================================================
+
 // BVH tracer: a compute shader that walks our own BVH over the boxes of the primitives.
 // No help from the ray tracing hardware.
 //

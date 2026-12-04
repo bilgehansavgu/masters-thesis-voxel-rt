@@ -2,6 +2,21 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 10A (with Rebrick.cpp as File 10B)
+// ============================================================================
+// PURPOSE:
+// Repacks a loaded `VoxelModel` between brick sizes (8^3, 16^3, or 32^3) right
+// in CPU RAM without re-voxelizing the original triangle mesh!
+//
+// WHY THIS MATTERS FOR THE THESIS:
+// You voxelize Stanford Lucy ONCE at 2048^3 (or 8192^3) into a `.voxels` file.
+// Then, both the benchmark (`--brick-size 8|16|32`) and the interactive window
+// (key `B`) call `rebrick()` to compare how brick size affects compression
+// ratio, BVH/octree node count, and GPU ray tracing speed on the EXACT same
+// set of voxels!
+// ============================================================================
+
 #include "thesis/voxel/VoxelModel.h"
 
 #include <cstdint>

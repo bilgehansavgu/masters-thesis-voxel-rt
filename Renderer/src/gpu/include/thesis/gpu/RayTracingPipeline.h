@@ -2,6 +2,22 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 37D (after ComputeKernel.h)
+// ============================================================================
+// PURPOSE:
+// The Ray Tracing Pipeline (`VK_KHR_ray_tracing_pipeline`) counterpart to
+// `ComputeKernel`. Manages both the multi-stage `VkPipeline` (RayGen, Miss,
+// Intersection, optional ClosestHit) AND its **Shader Binding Table (SBT)**
+// (`bindingTable_` + `rayGenerationRegion_` / `missRegion_` / `hitRegion_`).
+//
+// WHAT IS A SHADER BINDING TABLE (SBT)?
+// Think of the SBT as a small GPU buffer holding opaque 32-byte shader
+// "function pointers" (handles) queried from the driver. When `vkCmdTraceRaysKHR`
+// runs, the RT hardware looks up those handles in VRAM to jump between
+// `rayGeneration`, `intersectBrick` / `intersectBox`, `closestHit`, and `miss`!
+// ============================================================================
+
 #include "thesis/gpu/Buffer.h"
 #include "thesis/gpu/ComputeKernel.h"
 

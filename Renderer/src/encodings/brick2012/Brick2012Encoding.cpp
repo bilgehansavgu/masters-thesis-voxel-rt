@@ -1,15 +1,32 @@
-// The brick format of Reichl et al. 2012 in two bit layouts, each without and with the min/max
-// mipmap of the paper:
+// ============================================================================
+// READING ORDER: FILE 15B (after BrickBuffers.h)
+// ============================================================================
+// PURPOSE:
+// Implements all 4 variants of the Reichl et al. (2012) brick encoding:
+//   - `brick2012_inline`     (32-bit cells, inline normals, no mipmap)
+//   - `brick2012_split`      (16-bit cells, separate `attributes` buffer, no mipmap)
+//   - `brick2012_inline_mip` (inline + 2D min/max height mipmap pyramid)
+//   - `brick2012_split_mip`  (split  + 2D min/max height mipmap pyramid)
 //
-//   brick2012_inline      attributes next to the heights, as in the paper
-//   brick2012_split       attributes in their own buffer
-//   brick2012_inline_mip  the inline layout, and a min/max mipmap for each brick
-//   brick2012_split_mip   the split layout, and a min/max mipmap for each brick
-//
-// All store the same columns and runs (see ColumnBrick.h). The layouts differ only in the place
-// of the normals. The mipmap is one more buffer and changes nothing in the others. Every bit is
-// defined in shared/include/thesis/shared/Brick2012.h, which the brick shaders read as well
-// (shaders/common/brick2012*.slang and shaders/primitives/brick2012_*).
+// KEY MECHANISMS TO READ IN THIS FILE:
+// 1. `encodeInline` vs. `encodeSplit`:
+//    Notice how `encodeSplit` puts `N` row-prefix-sum words at the start of each
+//    brick's `indirection` slice so a shader can locate a `HEIGHT` cell's normal
+//    in `attributes` without storing any pointer inside the 16-bit cell!
+// 2. `encodeMipmap` (2D Min/Max Height Pyramid):
+//    Level 0 (not stored) is `[lowest, highest]` height per column.
+//    Level `L` (`1 .. log2(N)-1`) takes the `min(lowest)` and `max(highest)` of
+//    each `2 x 2` quad of level `L - 1` cells and packs them into 16 bits!
+// 3. `leavesOf` (Sub-Brick Leaf Boxes, `leafSize < N`):
+//    Iterates over every set occupancy bit (`bits &= bits - 1` clears the lowest
+//    set bit; `std::countr_zero(bits)` gets its bit index in 1 hardware instruction!),
+//    assigns each voxel to its `leafSize^3` sub-cube, and builds one tight world-space
+//    AABB per non-empty leaf. Each leaf primitive gets a copy of its brick's `BrickRecord`
+//    in `table`, so `decode()` detects distinct bricks wherever `record.cellBase` changes!
+// 4. Parallel Error Handling (`EncodedBrick::error`):
+//    Exceptions escaping `std::for_each(std::execution::par, ...)` call `std::terminate()`,
+//    so worker threads record an error pointer and the main thread throws afterward.
+// ============================================================================
 
 #include "thesis/brick2012/BrickBuffers.h"
 #include "thesis/brick2012/ColumnBrick.h"

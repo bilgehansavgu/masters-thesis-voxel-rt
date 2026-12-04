@@ -1,3 +1,25 @@
+// ============================================================================
+// READING ORDER: FILE 33B (after display.slang)
+// ============================================================================
+// PURPOSE:
+// Stage 3 of every rendered frame (normal views 0..4): turns the 1D `gHits`
+// buffer produced by ANY tracer into a 2D RGBA8 image (`gOutput`).
+//
+// WHY SEPARATE SHADING FROM TRACING?
+// Because ALL 8 tracers produce the exact same `Hit` buffer and share THIS
+// single shading shader! That guarantees:
+//   1. Fair apples-to-apples timing (tracer GPU timestamps exclude shading).
+//   2. Pixel-identical output verification across tracers (`TestTracers.cpp`).
+//
+// Notice how `THESIS_RAY_INDEX` undoes the `rayOrder` permutation so pixels
+// always land at the right `(x, y)` on screen, and notice the 5 geometry views:
+//   0 = Shaded (directional diffuse light using octahedral `decodeNormal`!)
+//   1 = Distance (depth grayscale, near = white)
+//   2 = Primitive ID (hashed random color per brick / leaf box)
+//   3 = Stored Normal (normal mapped from [-1, 1] to RGB [0, 1])
+//   4 = Voxel Faces (lit using raw axis-aligned `faceNormal` to reveal voxels!)
+// ============================================================================
+
 // Shading: hit list → image. Shared by every tracer.
 
 import types;

@@ -1,4 +1,26 @@
 /* Side: Shared */
+/* ============================================================================
+ * READING ORDER: FILE 28A (after trace_software_grid.slang)
+ * ============================================================================
+ * PURPOSE:
+ * Bit-packing layout and bindings for the Sparse Octree (`software_octree`),
+ * which is the classic baseline structure used by Reichl et al. (2012) for
+ * their software voxel ray caster.
+ *
+ * COMPACT 32-BIT NODE WORD LAYOUT:
+ * Every node in the octree is just ONE 32-bit unsigned integer (`uint`):
+ *   bits [31..30] = 2-bit `kind`:
+ *     0 = EMPTY    -> entire 2^L x 2^L x 2^L cube contains NO primitives!
+ *     1 = INTERIOR -> payload (bits 0..29) is the index of the 8-word child tile.
+ *     2 = SINGLE   -> leaf cell (L=0) with exactly 1 primitive; payload = primitive ID.
+ *                     (Zero extra indirection into `items` — huge win for brick scenes!)
+ *     3 = LIST     -> leaf cell (L=0) with 2+ primitives; payload = first index in
+ *                     `gOctreeItems`, where bit 31 marks the last entry in the list.
+ *
+ * Because each node is 4 bytes and 8 sibling children live side-by-side in a
+ * 32-byte `tile` (1 GPU cache sector!), descending one level reads just 4 bytes.
+ * ============================================================================
+ */
 /* Bits and bindings of the octree tracer: the ONLY place these numbers are written.
  *
  * Read by the C++ builder (src/tracers/software_octree) and by trace_software_octree.slang.

@@ -1,4 +1,14 @@
 /* Side: Shared */
+/* ============================================================================
+ * READING ORDER: FILE 30A (after trace_software_bvh.slang)
+ * ============================================================================
+ * PURPOSE:
+ * Shared descriptor binding number for the inline Vulkan RayQuery tracer
+ * (`hardware`). Unlike the software tracers (which bind node/item SSBOs),
+ * the hardware tracer binds a single opaque Top-Level Acceleration Structure
+ * (`VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR`) at binding 2.
+ * ============================================================================
+ */
 /* What the C++ side and the shader of the hardware tracer both know: the ONLY place these numbers
  * are written. Read by HardwareTracer.cpp and trace_hardware.slang. Like thesis/shared/Bindings.h,
  * this file may contain nothing but #defines and comments.

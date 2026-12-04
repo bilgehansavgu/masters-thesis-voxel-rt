@@ -1,3 +1,31 @@
+// ============================================================================
+// READING ORDER: FILE 30C (after HardwareTracer.cpp)
+// ============================================================================
+// PURPOSE:
+// The entire inline Hardware RT compute shader — look how shockingly concise
+// it is (~55 lines!) because fixed-function RT cores replace the whole BVH
+// stack traversal loop!
+//
+// HOW `RayQuery` WORKS WITH PROCEDURAL VOXEL PRIMITIVES (STEP BY STEP):
+//   1. `RayQuery<RAY_FLAG_FORCE_OPAQUE> query`: declares a hardware traversal
+//      object. Because all voxel bricks are opaque, `RAY_FLAG_FORCE_OPAQUE`
+//      lets RT cores skip any-hit shader checks.
+//   2. `query.TraceRayInline(gScene, ...)`: initializes RT-core BVH traversal
+//      on the TLAS (`gScene`) with `[ray.tMin, ray.tMax]`.
+//   3. `while (query.Proceed())`: hands control to the RT core! The RT core
+//      walks the hardware BVH until the ray hits a procedural primitive's AABB
+//      (a brick box or leaf box), then pauses and returns `true` to our shader.
+//   4. Inside the `while` body: we call the EXACT SAME `closest.test(ray,
+//      query.CandidatePrimitiveIndex())` used by every software tracer!
+//   5. **CRITICAL FEEDBACK LINE**:
+//        `if (closest.test(...)) query.CommitProceduralPrimitiveHit(closest.t);`
+//      Calling `CommitProceduralPrimitiveHit(closest.t)` tells the RT core:
+//      "I found an actual voxel hit at `closest.t` — shrink your active ray
+//      `tMax` to `closest.t` right now!"
+//      On the next `query.Proceed()`, the RT core automatically prunes every
+//      farther BVH branch behind `closest.t`!
+// ============================================================================
+
 // Hardware tracer: the ray tracing cores walk the GPU-built BVH and hand us every primitive box
 // the ray touches; we answer with the same primitive test the software tracer uses.
 // Compiled once per primitive kind; `primitive` resolves to shaders/primitives/<kind>/.

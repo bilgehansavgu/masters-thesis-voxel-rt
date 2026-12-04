@@ -2,6 +2,25 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 29B (after BvhShared.h)
+// ============================================================================
+// PURPOSE:
+// CPU data structure for a compact 32-byte Binary BVH node (`BvhNode`) and the
+// binned Surface Area Heuristic (SAH) builder declaration.
+//
+// MEMORY LAYOUT TRICK (TWO SIBLINGS = ONE 64-BYTE CACHE LINE):
+// Notice `sizeof(BvhNode) == 32`:
+//   `lo` (12B) + `child` (4B) + `hi` (12B) + `primitive` (4B) = 32 bytes.
+// Because an inner node's two children are always allocated back-to-back at
+// `nodes[child]` and `nodes[child + 1]`, fetching BOTH children during
+// traversal hits a single 64-byte GPU L1/L2 cache line!
+//
+// Also notice how we avoid storing a separate `isLeaf` flag:
+//   - Inner node: `primitive == kNoBvhPrimitive (0xFFFFFFFF)`, `child` valid.
+//   - Leaf node : `primitive == <brick/box index>`, `child` unused.
+// ============================================================================
+
 #include "thesis/core/GpuTypes.h"
 
 #include <glm/vec3.hpp>

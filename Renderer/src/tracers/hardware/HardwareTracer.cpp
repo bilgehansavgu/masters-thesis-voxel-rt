@@ -1,3 +1,28 @@
+// ============================================================================
+// READING ORDER: FILE 30B (after HardwareShared.h)
+// ============================================================================
+// PURPOSE:
+// The flagship `hardware` tracer plugin (and the default tracer at startup!).
+// Uses Vulkan **Inline Ray Tracing (`VK_KHR_ray_query`)** inside a normal
+// compute shader!
+//
+// WHY IS `VK_KHR_ray_query` SUCH A CLEAN SCIENTIFIC COMPARISON?
+// Because `trace_hardware.slang` is STILL a regular `[shader("compute")]` with
+// `[numthreads(64, 1, 1)]` dispatched via `vkCmdDispatch` — identical to
+// `software_grid`, `software_octree`, and `software_bvh`!
+// That means:
+//   - Same warp grouping (`warpsFollowRayList() == true`).
+//   - Same subgroup clock (`countsCycles() == true`!).
+//   - Zero Ray Tracing Pipeline / Shader Binding Table (SBT) call overhead.
+//   - The ONLY difference vs. `software_bvh` is that fixed-function **RT Cores**
+//     walk the GPU-built BLAS/TLAS (`tracing::BoxBvh`, FILE 25E) and hand us
+//     candidate primitive indices.
+//
+// Notice `countsStructureSteps() == false`: NVIDIA/AMD drivers keep the internal
+// BVH layout of RT cores proprietary, so the shader only sees candidate leaves,
+// never internal BVH node visits.
+// ============================================================================
+
 // Hardware tracer: the GPU builds and walks its own search structure (a BVH) in the ray
 // tracing cores; our code only answers "where does this ray hit inside this primitive's box?".
 //

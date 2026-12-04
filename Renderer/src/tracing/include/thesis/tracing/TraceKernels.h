@@ -2,6 +2,18 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 25F (with TracePipelines.h as File 25G)
+// ============================================================================
+// PURPOSE:
+// Shared compute-shader launcher used by every compute-based tracer (`null`,
+// `software_grid`, `software_octree`, `software_bvh`, and `hardware` RayQuery).
+// Automatically loads `<shader>.<primitiveKind>.spv` (timed) and lazily loads
+// `<shader>.<primitiveKind>.counting.spv` (on first `traceCounting()`), attaches
+// shared bindings (`rays`, `hits`, `primitiveData`, `rayWork`, `rayLog`), and
+// returns driver shader register statistics for the Measurements -> Tracers tab!
+// ============================================================================
+
 #include "thesis/gpu/ComputeKernel.h"
 #include "thesis/tracing/GpuScene.h"
 #include "thesis/tracing/RayBatch.h"

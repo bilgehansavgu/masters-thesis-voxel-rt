@@ -2,6 +2,25 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 31B (after HardwarePipelineShared.h)
+// ============================================================================
+// PURPOSE:
+// Fast O(N) spatial-grid check verifying that NO two primitive AABBs overlap
+// in interior volume (touching faces/edges/corners is fine).
+//
+// WHY DOES `hardware_pipeline_reorder_box` REQUIRE DISJOINT BOXES?
+// In `reorder_box` (FILE 31F), RT cores only return the NEAREST box along the
+// ray (`intersectBox`), then SER regroups threads by box ID, and THEN the
+// raygen shader runs the brick DDA test. If the ray misses the voxels inside
+// that brick, it resumes tracing from `t = boxExit` (where it leaves that box).
+// If another box overlapped the first box, skipping ahead to `boxExit` could
+// jump RIGHT OVER a voxel inside the overlapping box!
+// Checking `findBoxOverlap` on load guarantees exact, bug-free results (all
+// brick/octree/leaf-box decompositions are naturally disjoint; arbitrary random
+// boxes are cleanly rejected with `UnsupportedScene`).
+// ============================================================================
+
 #include "thesis/core/GpuTypes.h"
 #include "thesis/tracing/GridFrame.h"
 

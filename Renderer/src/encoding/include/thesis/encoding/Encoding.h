@@ -2,6 +2,30 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 12 (THE ENCODING SOCKET)
+// ============================================================================
+// PURPOSE:
+// Defines the central contract (`IEncoding`) that turns a `VoxelModel` into
+// GPU-ready buffers (`core::Scene`) and decodes them back losslessly:
+//   `sameVoxels(decode(encode(model).scene), model) == true`!
+//
+// NEW THESIS CAPABILITIES IN `IEncoding`:
+//   1. Sub-Brick Leaf Boxes (`EncodeOptions::leafSize` & `splitsLeaves()`):
+//      Instead of 1 AABB per brick (e.g., 32^3 voxels), an encoding that supports
+//      `splitsLeaves()` (all 4 `brick2012_*` encodings) can dice each brick into
+//      smaller `leafSize^3` sub-cubes (16^3, 8^3, 4^3, 2^3). Every non-empty sub-cube
+//      gets its OWN tight AABB in `scene.primitiveBounds`, while sharing the SAME
+//      underlying brick cell/indirection/mipmap buffers! This lets the hardware/software
+//      BVH skip large empty regions inside big bricks without changing brick compression!
+//   2. Empty-Space Skipping Pairs (`skipsEmptySpace()` & `skippingTwin()`):
+//      Lets `--compare-skipping` and the GUI pair mipmap-off vs. mipmap-on encodings
+//      without hardcoding encoding names (`ARCHITECTURE.md` §1.5).
+//   3. Self-Describing Switches (`settings()` & `EncodingChoices`):
+//      Each encoding returns `(setting, value)` pairs (`Bit layout`, `Mipmap`), so
+//      the window builds UI toggles automatically for any new encoding plugin.
+// ============================================================================
+
 #include "thesis/core/Registry.h"
 #include "thesis/core/Scene.h"
 #include "thesis/voxel/VoxelModel.h"

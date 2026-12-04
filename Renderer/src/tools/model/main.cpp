@@ -1,11 +1,14 @@
-// thesis_model: the offline side of the pipeline (mesh -> voxels -> encoded bricks).
-//
-//   thesis_model voxelize --mesh lucy.ply --resolution 2048 --output lucy-2048.voxels
-//       Reads a triangle mesh and writes a voxel file.
-//   thesis_model report --model lucy-2048.voxels
-//       Encodes the voxel file with every encoding, decodes it again and compares the result
-//       with the input voxel by voxel. Prints the size of every buffer and writes all numbers
-//       to a results file that names the code version.
+// ============================================================================
+// READING ORDER: FILE 17 (End of Part 2: Offline CLI Tool `thesis_model`)
+// ============================================================================
+// PURPOSE:
+// Offline command-line tool (`thesis_model voxelize` and `thesis_model report`):
+//   - `voxelize`: reads PLY/OBJ/glTF, rotates Z-up meshes (like Lucy) to Y-up,
+//     voxelizes into a `.voxels` file.
+//   - `report`: runs EVERY registered encoding (`brick2012_*`, `bitmask`), verifies
+//     lossless round-trip (`sameVoxels(decode(encode(m)), m)`), prints MiB &
+//     bits/voxel tables, and saves a timestamped JSON report with git commit info.
+// ============================================================================
 
 #include "thesis/encodings/BuiltInEncodings.h"
 #include "thesis/metrics/SystemInfo.h"

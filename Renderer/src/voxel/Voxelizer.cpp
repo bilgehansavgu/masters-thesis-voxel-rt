@@ -1,3 +1,23 @@
+// ============================================================================
+// READING ORDER: FILE 9B (after Voxelizer.h)
+// ============================================================================
+// PURPOSE:
+// Implements the two-stage parallel CPU voxelizer in double precision (`glm::dvec3`):
+//   Pass 1 (Binning):
+//     Computes each triangle's brick-range bounding box and bins triangle IDs
+//     into the bricks they overlap (`binSeconds`).
+//   Pass 2 (Per-Brick Parallel Voxelization):
+//     Processes each non-empty brick independently across all CPU cores
+//     (`std::for_each(std::execution::par, ...)`):
+//       - `Sampled` rule: projects each triangle onto the XY, YZ, and ZX planes
+//         and tests grid-column centers against the 2D triangle (Reichl et al. 2012).
+//       - `Conservative` rule: runs the 13-axis (26-direction) Triangle-vs-Box
+//         Separating Axis Theorem (SAT) test against every candidate voxel cube.
+//       - Accumulates triangle normals in `Scratch::normalSum`, then normalizes
+//         and encodes each filled voxel's average normal with `encodeNormal()`.
+//     Checks `monitor->cancel` between bricks so GUI imports can cancel cleanly.
+// ============================================================================
+
 #include "thesis/voxel/Voxelizer.h"
 
 #include "thesis/voxel/MeshImport.h"

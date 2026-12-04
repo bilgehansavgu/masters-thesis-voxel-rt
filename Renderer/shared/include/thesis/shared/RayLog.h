@@ -1,23 +1,26 @@
 /* Side: Shared */
-/* The ray log: the steps of ONE ray, in the order in which the tracer took them. The ONLY place
- * these numbers are written.
+/* ============================================================================
+ * READING ORDER: FILE 1D (after RayOrder.h)
+ * ============================================================================
+ * PURPOSE:
+ * Defines the binary event format for the GPU Ray Log (bound at slot 16 ONLY
+ * in `.counting.spv` shaders). Lets the Ray Inspector (or `--inspect x y`)
+ * record the exact sequence of steps taken by ONE chosen ray on the GPU!
  *
- * Only the counting variant of a tracer writes it (shaders/common/work.slang), and only for the
- * ray that the user picked in the window (the ray inspector) or that a test picked. Read by the
- * shaders and by C++ (tracing::countWork counts it, src/app/RayLogText.cpp turns it into text). Like Bindings.h, this file may
- * contain nothing but #defines and comments.
- *
- * The buffer at THESIS_BINDING_RAY_LOG holds entries of 8 words (RayLogEntry in types.slang and
- * core/GpuTypes.h: kind, a, b, c, d, e, f, t).
- *   Entry 0 is the header. The CPU writes kind = the index of the ray to log
- *   (THESIS_LOG_NO_RAY: none) and sets a and b to 0. The shader writes a = the number of steps
- *   it wrote, b = the number of steps that did not fit.
- *   Entries 1 .. THESIS_RAY_LOG_CAPACITY: one step each. t is the distance along the ray at
- *   which the step begins, or the distance of the hit; the kinds below say which, or that they
- *   have none (0).
- *
- * Coordinates inside a brick are cells of its primary grid: u and v, from 0 to N-1. u is the
- * axis after the height axis w (x -> y -> z -> x), v the one after u.
+ * HOW THE RING-LIKE LOG BUFFER WORKS:
+ * The buffer holds 4096 `RayLogEntry` records (32 bytes each = 128 KiB total):
+ *   - Entry 0 (Header):
+ *       CPU writes `kind = targetRayIndex` (or `THESIS_LOG_NO_RAY` to disable)
+ *       and sets `a = 0, b = 0`.
+ *       As the chosen ray executes, `work.slang` appends steps to entries `1..4095`,
+ *       storing `a = writtenCount` and `b = overflowCount`.
+ *   - Entries `1..4095` (Events):
+ *       Every tracer logs outer search steps with ONE shared kind
+ *       (`THESIS_LOG_STRUCTURE_STEP`), and `ITracer::describeStructureStep()`
+ *       interprets `a..d` into human-readable text without leaking tracer names!
+ *       Inside a brick, `brick2012.slang` / `brick2012_mipmap.slang` log
+ *       `MIPMAP`, `CELL`, `RUN`, and `VOXEL_HIT` events.
+ * ============================================================================
  */
 #ifndef THESIS_SHARED_RAY_LOG_H
 #define THESIS_SHARED_RAY_LOG_H

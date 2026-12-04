@@ -1,9 +1,9 @@
-// Primitive kind "brick2012_inline": one primitive is one voxel brick in the 2012 format, with
-// the attributes next to the heights (the order of the paper). Encoder: src/encodings/brick2012.
-// Bit layout: thesis/shared/Brick2012.h. The primitive contract is in ../box/primitive.slang.
-//
-// The test itself is in shaders/common/brick2012.slang and is the same for every layout of the
-// 2012 format. This file only names the layout, and that the bricks have no mipmap.
+// ============================================================================
+// READING ORDER: FILE 23A (wires InlineLayout + NoMipmap into brick2012.slang)
+// ============================================================================
+// Primitive kind "brick2012_inline": 32-bit inline cells, plain 1x1 column DDA
+// (`NoMipmap` strips all mipmap code at compile time!).
+// ============================================================================
 
 import types;
 import work;

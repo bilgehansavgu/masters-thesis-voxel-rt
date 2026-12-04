@@ -1,58 +1,54 @@
 /* Side: Shared */
-/* Bit layout of the 2012 brick format: the ONLY place these numbers are written.
+/* ============================================================================
+ * READING ORDER: FILE 14 (Bit Layout of the 2012 Brick Format + Min/Max Mipmap)
+ * ============================================================================
+ * PURPOSE:
+ * The ONLY place where the bit masks, bit shifts, and descriptor bindings
+ * (slots 9..14) of the 2012 brick format are defined. Read identically by the
+ * C++ encoder (`Brick2012Encoding.cpp`) and GPU shaders (`brick2012*.slang`).
  *
- * Read by the C++ encoder (src/encodings/brick2012) and, from step 2 on, by the brick shaders.
- * Like Bindings.h, this file may contain nothing but #defines and comments.
+ * ----------------------------------------------------------------------------
+ * 1. PRIMARY GRID CELLS (N x N cells per brick; bits 0..1 = cell kind)
+ * ----------------------------------------------------------------------------
+ *   INLINE layout (`brick2012_inline`, 32-bit cell):
+ *     EMPTY   (00): [ 00..00                                                  | 00 ]
+ *     HEIGHT  (01): [ unused(8b) | 16-bit normal (bits 8..23) | height(6b)    | 01 ]
+ *     POINTER (10): [ 30-bit indirection word offset (bits 2..31)             | 10 ]
+ *     Indirection (per POINTER column): [run_0..run_k (16b)] [normal_0..normal_m (16b)]
  *
- * A brick has N x N x N voxels (N = 8, 16 or 32). Its primary grid has N x N cells. Cell (u, v)
- * stands for the column of N voxels along the primary axis `a` of the brick, at position u on
- * axis (a + 1) % 3 and position v on axis (a + 2) % 3. The cell index is u + N * v. A height is
- * a position in the column, 0 .. N - 1. A run is a row of filled voxels in one column.
+ *   SPLIT layout (`brick2012_split`, 16-bit cell — HALF the width of inline!):
+ *     EMPTY   (00): [ 00..00                        | 00 ]
+ *     HEIGHT  (01): [ unused(8b)     | height(6b)   | 01 ]
+ *     POINTER (10): [ 14-bit offset (bits 2..15)    | 10 ]
+ *     Indirection: first N words = row prefix sums (#HEIGHT cells in rows 0..v-1);
+ *                  then per POINTER column: [firstNormal(16b)] [run_0..run_k (16b)].
+ *     Attributes (binding 13): all HEIGHT normals in cell order, then all POINTER normals.
  *
- * Buffers (bindings below):
- *   header       BrickModelHeader: grid origin, voxel size, N, brick count, layout number
- *   brick table  one BrickRecord per primitive: position, primary axis, where its brick's data
- *                starts. A brick cut into leaves (several primitives) has one copy per leaf,
- *                one after the other.
- *   cells        N * N cells per brick
- *   indirection  16-bit words, see below
- *   attributes   split layout only: 16-bit normals
- *   mipmap       encodings with mipmap only: 16-bit mipmap cells, see the end of this comment
+ * ----------------------------------------------------------------------------
+ * 2. 16-BIT RUN WORD (in `indirection` buffer)
+ * ----------------------------------------------------------------------------
+ *   bits 0..5  (6b): `start` height (0..63)
+ *   bits 6..11 (6b): `length - 1` (encodes lengths 1..64)
+ *   bit  12    (1b): `THESIS_RUN_LAST_BIT` (1 on the last run of the column)
  *
- * Every cell has its kind in bits 0..1:
- *   EMPTY    no filled voxel in the column
- *   HEIGHT   exactly one filled voxel; bits 2..7 hold its height
- *   POINTER  more than one filled voxel; bits 2.. hold the offset of the column's words in the
- *            indirection buffer, counted from the start of the brick's part of that buffer
- *
- * INLINE layout (the order of Reichl et al. 2012: attributes next to the heights)
- *   cell         32 bits. HEIGHT: bits 8..23 hold the normal of the voxel.
- *   indirection  per POINTER column: its run words, then one normal per voxel, ascending height.
- *
- * SPLIT layout (attributes in their own buffer)
- *   cell         16 bits.
- *   indirection  per brick: N words first, word v = number of HEIGHT cells in the rows before
- *                row v. Then per POINTER column: one word with the index of the column's first
- *                normal, then its run words.
- *   attributes   per brick: the normals of all HEIGHT cells in cell order, then the normals of
- *                the POINTER columns in cell order, ascending height. Indices count from the
- *                start of the brick's part of the buffer.
- *                The normal of HEIGHT cell (u, v) is at index
- *                word v + (number of HEIGHT cells among cells (0, v) .. (u - 1, v)).
- *
- * Run word: bits 0..5 first height, bits 6..11 length - 1, bit 12 set on the last run of the column.
- *
- * MIN/MAX MIPMAP (encodings brick2012_inline_mip and brick2012_split_mip; Reichl et al. 2012,
- * section 4.1). Buffer "mipmap": 16-bit words. The header field mipmapLevels holds the number
- * of levels, log2(N) - 1, or 0 for an encoding without mipmap.
- *   A cell of level L (1 .. log2(N) - 1) stands for a square of 2^L x 2^L cells of the primary
- *   grid. Level L has (N >> L) x (N >> L) cells. The last level has 2 x 2 cells.
- *   Mipmap cell: bits 0..5 the lowest height of a filled voxel in the columns of the square,
- *   bits 6..11 the highest. A square without a filled voxel has lowest 63 and highest 0.
- *   Every brick has (N * N - 4) / 3 mipmap cells, level 1 first. The cells of brick b start at
- *   word b * (N * N - 4) / 3, so the brick record needs no field for them: b is its cell base
- *   divided by N * N. Cell (x, y) of
- *   level L is at THESIS_MIP_LEVEL_START(N, L) + x + (N >> L) * y inside the brick's part.
+ * ----------------------------------------------------------------------------
+ * 3. 2D MIN/MAX HEIGHT MIPMAP (binding 14, `_mip` variants — Reichl et al. §4.1)
+ * ----------------------------------------------------------------------------
+ *   A 2D quadtree pyramid over the brick's N x N primary grid with `log2(N) - 1`
+ *   levels (`L = 1 .. log2(N) - 1`). Level L covers `(N >> L) x (N >> L)` squares,
+ *   where each cell summarizes a `2^L x 2^L` square of columns in 16 bits:
+ *     bits 0..5:  `lowest`  filled voxel height anywhere in the `2^L x 2^L` square
+ *     bits 6..11: `highest` filled voxel height anywhere in the `2^L x 2^L` square
+ *     Empty square sentinel (`THESIS_MIP_EMPTY = 0x3F`): `lowest = 63, highest = 0`.
+ *   Total 16-bit words per brick = `(N^2 / 4) + (N^2 / 16) + ... + 4 = (N^2 - 4) / 3`:
+ *     - N = 8  ->  20 words (40 B/brick)
+ *     - N = 16 ->  84 words (168 B/brick)
+ *     - N = 32 -> 340 words (680 B/brick)
+ *   Because every brick has the EXACT same mipmap word count, brick `b` starts at
+ *   `b * THESIS_MIP_CELLS_OF_BRICK(N)` where `b = BrickRecord.cellBase / (N * N)`!
+ *   That works seamlessly even when a brick is split into multiple leaf primitives
+ *   (all leaves of brick `b` share a copy of brick `b`'s `BrickRecord`!).
+ * ============================================================================
  */
 #ifndef THESIS_SHARED_BRICK2012_H
 #define THESIS_SHARED_BRICK2012_H

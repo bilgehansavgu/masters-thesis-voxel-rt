@@ -1,4 +1,19 @@
 /* Side: Shared */
+/* ============================================================================
+ * READING ORDER: FILE 29A (after trace_software_octree.slang)
+ * ============================================================================
+ * PURPOSE:
+ * Shared descriptor binding and stack constants for the Software Binary BVH
+ * (`software_bvh`).
+ *
+ * WHY HAVE A SOFTWARE BVH IN THIS THESIS?
+ * The GPU's hardware RT cores ALSO traverse a BVH over the exact same primitive
+ * AABBs! Comparing `software_bvh` vs. `hardware` isolates the speedup coming
+ * purely from fixed-function silicon (RT cores + driver BVH layout) versus
+ * running a clean binary BVH in regular shader compute units — separate from
+ * algorithmic differences between BVH, Octree, and Uniform Grid!
+ * ============================================================================
+ */
 /* Numbers of the BVH of the BVH tracer: the ONLY place they are written.
  *
  * Read by the C++ builder (src/tracers/software_bvh) and by trace_software_bvh.slang.

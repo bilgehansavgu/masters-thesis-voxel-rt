@@ -2,6 +2,16 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 33E (after ShadingParams.h)
+// ============================================================================
+// PURPOSE:
+// Thin GPU wrapper around the two resolve compute kernels (`shade.spv` and
+// `shade_work.spv`). Chooses `workKernel_` whenever `showsWork(params.mode)`
+// and a `work` buffer is supplied, otherwise dispatches `kernel_` to turn
+// `batch.hits` into the RGBA8 image ready for display or PNG export.
+// ============================================================================
+
 #include "thesis/gpu/Buffer.h"
 #include "thesis/gpu/ComputeKernel.h"
 #include "thesis/resolve/ShadingParams.h"

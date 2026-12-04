@@ -2,6 +2,17 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 25G (after TraceKernels.h)
+// ============================================================================
+// PURPOSE:
+// The Ray Tracing Pipeline counterpart to `TraceKernels`, used by the
+// `hardware_pipeline` plugin (`vkCmdTraceRaysKHR` instead of `vkCmdDispatch`).
+// Compiles both timed and counting Vulkan RT pipelines (`rayGeneration`, `miss`,
+// `intersection`, and optional `closestHit` Shader Binding Table groups) using
+// the exact same Descriptor Set 0 bindings as compute tracers!
+// ============================================================================
+
 #include "thesis/gpu/ComputeKernel.h"
 #include "thesis/gpu/RayTracingPipeline.h"
 #include "thesis/tracing/GpuScene.h"

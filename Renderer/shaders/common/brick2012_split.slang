@@ -1,6 +1,18 @@
-// The split bit layout of the 2012 brick format: the attributes are in their own buffer. Used
-// by the primitive kinds brick2012_split and brick2012_split_mip.
-// Bits: thesis/shared/Brick2012.h. Encoder: src/encodings/brick2012.
+// ============================================================================
+// READING ORDER: FILE 22C (after brick2012_inline.slang)
+// ============================================================================
+// PURPOSE:
+// `SplitLayout : IBrickLayout` — tells `brick2012.slang` how to unpack the
+// 16-bit split cell layout (used by `brick2012_split` and `brick2012_split_mip`):
+//   - 1 cell = 16 bits (`word16(gBrickCells, ...)`) -> HALF the traversal bandwidth!
+//   - `gBrickAttributes` (binding 13) is NEVER touched during `intersectBrick` —
+//     only read ONCE per ray inside `brickAttributes()` for the winning hit!
+//   - HEIGHT normal lookup: reads the row prefix sum at `indirectionBase + row`,
+//     counts earlier HEIGHT cells in that same row (`row * N .. index - 1`), and
+//     reads `gBrickAttributes[attributeBase + normal]`.
+//   - POINTER normal lookup: reads `firstNormal` at `firstRunWord - 1`, then
+//     `gBrickAttributes[attributeBase + firstNormal + voxel]`.
+// ============================================================================
 
 import brick2012;
 #include "thesis/shared/Bindings.h"

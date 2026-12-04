@@ -1,3 +1,20 @@
+// ============================================================================
+// READING ORDER: FILE 34B (after FramePipeline.h)
+// ============================================================================
+// PURPOSE:
+// Implementation of `FramePipeline` — read `trace()` (lines 39-74) to see how
+// Vulkan synchronization, GPU timestamp queries (`THESIS_GPU_SCOPE`), and
+// optional diagnostic counters fit together in ~35 lines:
+//   1. Lazily allocate `work_` and `log_` only on the first counting frame.
+//   2. Generate primary rays (unless frozen for fixed-view A/B comparison).
+//   3. `gpu::shaderToShaderBarrier`: ensures all `gRays` writes are visible
+//      before the tracer starts reading them (compute OR RT pipeline stages!).
+//   4. Wrap the tracer dispatch in `THESIS_GPU_SCOPE` (hardware GPU timestamp
+//      queries + Tracy GPU zone!) and call either `trace()` or `traceCounting()`.
+//   5. Another `shaderToShaderBarrier` ensures `gHits` and `work_` are visible
+//      before `shade()` (or CPU readback) consumes them.
+// ============================================================================
+
 #include "FramePipeline.h"
 
 #include "thesis/core/GpuTypes.h"

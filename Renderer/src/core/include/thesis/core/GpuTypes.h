@@ -2,6 +2,23 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 2B (read alongside shaders/common/types.slang)
+// ============================================================================
+// PURPOSE:
+// C++ CPU-side mirrors of the GPU structs in `shaders/common/types.slang`
+// (`Ray`, `Hit`, `RayWork`, `RayLogEntry`, `Aabb`).
+//
+// C++20 SYNTAX NOTES:
+// - `// Side: CPU` (line 3): Checked by `scripts/check_architecture.py` to
+//   guarantee this header never pulls in Vulkan or GPU headers.
+// - `inline constexpr std::uint32_t kNoHit`: `constexpr` makes this a true
+//   compile-time constant; `inline` (C++17) prevents duplicate-symbol linker
+//   errors when multiple `.cpp` files include this header.
+// - `static_assert(sizeof(...) == ...)` & `offsetof(...)`: Compile-time guards
+//   verifying that C++ struct packing matches GPU `std430` byte-for-byte.
+// ============================================================================
+
 #include <glm/vec3.hpp>
 
 #include <cstddef>

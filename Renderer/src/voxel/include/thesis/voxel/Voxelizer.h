@@ -2,6 +2,27 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 9A (with Voxelizer.cpp as File 9B)
+// ============================================================================
+// PURPOSE:
+// Converts a `TriangleMesh` into a sparse `VoxelModel`.
+//
+// TWO VOXELIZATION RULES:
+// 1. `Sampled` (Reichl et al. 2012):
+//    Shoots grid-aligned lines through voxel centers along all 3 axes (X, Y, Z)
+//    and takes the union of hit voxels. Produces a thin (1-voxel-thick),
+//    watertight surface where almost every primary-grid column has only 1 filled
+//    voxel (`HEIGHT` cell) — ideal for the 2012 brick format!
+// 2. `Conservative`:
+//    Uses the 3D Triangle-vs-Box Separating Axis Theorem (SAT) to mark EVERY
+//    voxel touched by a triangle. Thicker shell -> more `POINTER` cells.
+//
+// C++ CONCURRENCY NOTE (`WorkMonitor`):
+// `std::atomic<float> done` and `std::atomic<bool> cancel` allow the GUI thread
+// to display progress and cancel a background mesh import without data races!
+// ============================================================================
+
 #include "thesis/mesh/TriangleMesh.h"
 #include "thesis/voxel/VoxelModel.h"
 

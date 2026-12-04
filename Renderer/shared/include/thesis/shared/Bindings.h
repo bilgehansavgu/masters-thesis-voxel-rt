@@ -1,11 +1,41 @@
 /* Side: Shared */
-/* Descriptor binding slots of the sockets: the ONLY place these slot numbers are written. The
- * slots that belong to one tracer (2..6) or one primitive kind (9..15) are written beside that
- * plugin's other numbers.
+/* ============================================================================
+ * READING ORDER: FILE 1A (Part 1: Architecture & Shared CPU/GPU Contracts)
+ * ============================================================================
+ * PURPOSE:
+ * The single source of truth for Vulkan Descriptor Binding slots (numbered
+ * connection ports in Descriptor Set 0 between C++ GPU buffers and Slang
+ * shaders). Included verbatim by BOTH C++ and Slang, so this file contains
+ * ONLY `#define` macros and `/* ... * /` comments.
  *
- * Included verbatim by C++ (src/tracing/include/thesis/tracing/Bindings.h and others) and by
- * Slang shaders. Both languages run the C preprocessor, so this file may contain nothing but
- * #defines and comments.
+ * ARCHITECTURE RULE (`ARCHITECTURE.md` §1.7 & §2):
+ * Notice `/* Side: Shared * /` on line 1! Every header in this repo declares
+ * its execution side (`CPU`, `GPU`, `Shared`, or `View`) so `architecture_check`
+ * can enforce one-way dependencies (`Data -> Work -> View`).
+ *
+ * ----------------------------------------------------------------------------
+ * DESCRIPTOR SET 0 LAYOUT (Tracing Kernels & Ray Tracing Pipelines)
+ * ----------------------------------------------------------------------------
+ *   Slot  0:      Input Ray buffer (`gRays`, read-only)
+ *   Slot  1:      Output Hit buffer (`gHits`, write-only)
+ *   Slots 2..6:   Reserved for the active Tracer's OWN search structure!
+ *                 Each tracer defines its own slot constants in its folder's
+ *                 `<Name>Shared.h` (e.g., `HardwareShared.h`, `BvhShared.h`,
+ *                 `OctreeShared.h`, `GridShared.h`).
+ *   Slot  7:      `gRayWork` — per-ray diagnostic counters (`RayWork`), bound
+ *                 ONLY when running the `.counting.spv` shader variant.
+ *   Slot  8:      `gPrimitiveBounds` — tight world-space AABB per primitive
+ *                 (brick or sub-brick leaf box).
+ *   Slots 9..15:  Reserved for the active Primitive Kind / Encoding's OWN data
+ *                 buffers (`Brick2012.h`, `BitmaskShared.h`). Tracers forward
+ *                 slots 9..15 blindly via `GpuScene::bindPrimitiveData()`.
+ *   Slot  16:     `gRayLog` — single-ray event trace buffer for the Ray
+ *                 Inspector (counting variant only, see `RayLog.h`).
+ *
+ *   Shading Kernels (`shade.slang` and `shade_work.slang`):
+ *     Slot 0: `gHits` (read)   |   Slot 1: `gOutput` RGBA8 image (write)
+ *     Slot 2: `gWork` (read by `shade_work.slang` for diagnostic work views)
+ * ============================================================================
  */
 #ifndef THESIS_SHARED_BINDINGS_H
 #define THESIS_SHARED_BINDINGS_H

@@ -1,3 +1,37 @@
+// ============================================================================
+// READING ORDER: FILE 27E (after GridTracer.cpp)
+// ============================================================================
+// PURPOSE:
+// GPU compute shader implementing 3D DDA (Amanatides & Woo, 1987: "A Fast
+// Voxel Traversal Algorithm for Ray Tracing") across the uniform grid.
+//
+// HOW 3D DDA WORKS (INTUITION):
+// Think of the 3D grid as three orthogonal stacks of parallel planes (X, Y, Z)
+// spaced by `cellSize`. As the ray advances from `tEnter` to `tExit`:
+//   - `tNext.x / y / z` tracks the ray parameter `t` where the ray will next
+//     cross an X, Y, or Z cell boundary.
+//   - `tDelta.x / y / z = abs(cellSize / dir)` is the constant `t` increment
+//     between consecutive planes along each axis.
+//   - At each iteration we test every primitive listed in the current `cell`.
+//   - Then we advance by 1 cell along whichever axis has the SMALLEST `tNext`
+//     (that is the plane the ray hits first!), adding `tDelta[axis]` to
+//     `tNext[axis]`.
+//
+// SUBTLE EARLY-EXIT RULE (`if (closest.t <= tLeave)`):
+// Why can we NOT break immediately on the very first primitive hit?
+// If a primitive's AABB spans multiple cells (or if a brick sits slightly
+// beyond the cell face due to floating-point rounding), a hit found while
+// testing `cell` might lie at `t > tLeave` — in which case an untested
+// primitive in the NEXT cell might still be closer! Stopping only once
+// `closest.t <= tLeave` guarantees we never miss a closer hit in a later cell.
+//
+// COMPARE THIS TO `brick2012.slang` (FILE 22A):
+// The exact same 3D DDA algorithm is used at TWO scales in this thesis:
+//   - Outer level (here): stepping across macro cells (bricks) in the scene.
+//   - Inner level (`brick2012.slang`): stepping across 8x8x8 micro voxels
+//     inside a single brick!
+// ============================================================================
+
 // Grid tracer: our own search structure, a uniform grid, walked in a compute shader.
 //
 // A uniform grid is a 3D array of equal cells over the scene. Each cell lists the primitives

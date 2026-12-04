@@ -2,6 +2,30 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 3
+// ============================================================================
+// PURPOSE:
+// Defines `core::Scene`, the universal CPU-side scene container that decouples
+// encodings (`IEncoding`) from tracers (`ITracer`).
+//
+// HOW IT CONNECTS ENCODINGS TO TRACERS:
+//   1. `primitiveKind`: Names the shader folder `shaders/primitives/<kind>/`
+//      (e.g., `"box"`, `"brick2012_inline_mip"`, `"bitmask"`). Every tracer is
+//      compiled once per primitive kind at build time — no runtime `if` in shaders!
+//   2. `primitiveBounds`: One tight world-space `Aabb` per primitive (either one
+//      box per brick, OR multiple tighter sub-brick leaf boxes when `leafSize < N`).
+//      Every search structure (hardware BVH, software BVH, octree, grid) is built
+//      from `primitiveBounds`.
+//   3. `primitiveData`: Opaque list of `(binding 9..15, name, raw bytes)` buffers
+//      produced by the encoding. Tracers never inspect these bytes — they simply
+//      upload them via `GpuScene` and bind them so `primitive.slang` can read them!
+//   4. `primitiveGrid`: Optional `RegularGrid` hint set when every primitive lies
+//      strictly inside one cell of a regular 3D grid (used by `software_grid` and
+//      `software_octree` when whole bricks are used; empty when sub-brick leaf
+//      boxes split bricks or for arbitrary scenes).
+// ============================================================================
+
 #include "thesis/core/GpuTypes.h"
 
 #include <glm/vec3.hpp>

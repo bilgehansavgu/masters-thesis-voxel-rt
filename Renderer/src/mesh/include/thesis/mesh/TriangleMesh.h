@@ -2,6 +2,22 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 6A (Part 2: Offline Pipeline — Mesh -> Voxels -> Encodings)
+// ============================================================================
+// PURPOSE:
+// Defines `TriangleMesh`, the geometry input to the voxelizer.
+//
+// GRAPHICS CONCEPT — INDEXED TRIANGLE MESH:
+// Instead of storing 3 separate 3D vertices for every triangle (duplicating every
+// shared corner ~6 times), we store unique vertex positions once in `positions`
+// and store 3 integer vertex IDs per triangle in `indices`:
+//   Triangle `k` uses vertices `positions[indices[3*k]]`, `positions[indices[3*k+1]]`,
+//   and `positions[indices[3*k+2]]`.
+// Supported mesh formats: PLY (`loadPly`, via `miniply`), Wavefront OBJ (`loadObj`),
+// glTF 2.0 / GLB (`loadGltf`), plus procedural `makeSphere()` for unit tests.
+// ============================================================================
+
 #include <glm/vec3.hpp>
 
 #include <cstddef>

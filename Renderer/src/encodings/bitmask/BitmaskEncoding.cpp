@@ -1,11 +1,20 @@
-// The baseline brick format: one occupancy bit for every voxel of a brick and one normal per
-// filled voxel. It is what a brick costs without the 2012 format, so the memory of the 2012
-// format is measured against it, and its brick test is the plain walk through those bits.
+// ============================================================================
+// READING ORDER: FILE 16C (after BitmaskBuffers.h)
+// ============================================================================
+// PURPOSE:
+// Implements `IEncoding` for the uncompressed `bitmask` baseline.
 //
-//   bitmask   occupancy bits, row counts to find a normal, normals
-//
-// Every bit and binding is defined in thesis/bitmask/BitmaskShared.h, which the shader
-// (shaders/primitives/bitmask) reads as well.
+// C++20 BIT-MANIPULATION HIGHLIGHTS (`<bit>`):
+//   - `std::countr_zero(bits)` ("count trailing zeros"): returns the index of the
+//     LOWEST set bit in an X-column (`0..31`) in 1 hardware instruction (`tzcnt`).
+//   - `31u - std::countl_zero(bits)` ("count leading zeros"): returns the index of
+//     the HIGHEST set bit in an X-column (`0..31`) in 1 hardware instruction (`lzcnt`).
+//   - Together they compute the exact tight world-space AABB (`boundsOf`) without
+//     looping over individual bits!
+//   - `rowCountsOf` precomputes `N` 16-bit prefix sums per brick so the GPU shader
+//     (`shaders/primitives/bitmask/primitive.slang`) finds a hit voxel's normal in
+//     at most `N` popcounts instead of scanning the entire brick.
+// ============================================================================
 
 #include "thesis/bitmask/BitmaskBuffers.h"
 #include "thesis/bitmask/BitmaskShared.h"

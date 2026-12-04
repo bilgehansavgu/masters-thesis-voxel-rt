@@ -1,3 +1,14 @@
+// ============================================================================
+// READING ORDER: FILE 36 (after Benchmark.cpp)
+// ============================================================================
+// PURPOSE:
+// Top-level entry point of the `renderer` executable. Notice how thin `main()`
+// is (~45 lines!): it parses CLI flags (`--model`, `--encoding`, `--tracer`,
+// `--benchmark`, `--compare-skipping`, `--screenshot`, `--open-result`,
+// `--list-tracers`, `--list-encodings`) and dispatches to the right runner
+// (`runBenchmark`, `compareView`, `runScreenshot`, or `runInteractive`).
+// ============================================================================
+
 #include "Benchmark.h"
 #include "CommandLine.h"
 #include "Interactive.h"

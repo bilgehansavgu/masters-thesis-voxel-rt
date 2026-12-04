@@ -2,6 +2,18 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 25E (after GridFrame.h)
+// ============================================================================
+// PURPOSE:
+// Shared Vulkan Hardware BVH builder (BLAS over `GpuScene::primitiveBounds`
+// procedural AABBs + 1-instance identity TLAS) used by ALL 4 hardware tracers
+// (`hardware`, `hardware_pipeline`, `hardware_pipeline_reorder_hit`, and
+// `hardware_pipeline_reorder_box`). Because all 4 share this exact builder,
+// any performance difference between `RayQuery`, `RT pipeline`, and `SER` comes
+// purely from execution/scheduling — never from a different BVH tree!
+// ============================================================================
+
 #include "thesis/gpu/AccelerationStructure.h"
 #include "thesis/tracing/GpuScene.h"
 

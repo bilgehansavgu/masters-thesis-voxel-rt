@@ -2,6 +2,18 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 11
+// ============================================================================
+// PURPOSE:
+// Binary disk format (`.voxels`) so huge meshes (e.g., Lucy's 28M triangles)
+// only need to be voxelized once offline.
+// Layout: 8-byte magic `"THVOXEL1"` + 8-byte header length + human-readable
+// JSON header (grid, source metadata, section byte offsets) + raw binary brick
+// occupancy & normal arrays. `readVoxelFileSummary()` reads ONLY the JSON
+// header so the model menu can list multi-gigabyte `.voxels` files instantly!
+// ============================================================================
+
 #include "thesis/voxel/VoxelModel.h"
 
 #include <cstdint>

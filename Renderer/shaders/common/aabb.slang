@@ -1,4 +1,22 @@
-// Ray against axis-aligned box: the slab test. Shared by the primitive kinds and the tracers.
+// ============================================================================
+// READING ORDER: FILE 19A (with bounds.slang as File 19B)
+// ============================================================================
+// PURPOSE:
+// Ray vs. Axis-Aligned Bounding Box (AABB) Slab Tests shared by all tracers and
+// primitive kinds:
+//   - `intersectAabb`: Entry hit distance `t` and face `0..5` (`-X,+X,-Y,+Y,-Z,+Z`).
+//   - `clipRayToBox`: Clips `[tMin, tMax]` to `[tEnter, tExit]` inside a box (used
+//     by grid and octree tracers when entering their root grid).
+//   - `safeInverse` + `boxEntry`: Fast precomputed-inverse slab test used in tight
+//     inner loops (like BVH traversal in `trace_software_bvh.slang`).
+//
+// NUMERICAL EDGE CASE — ZERO RAY DIRECTION (`direction[axis] == 0.0`):
+// A naive `1.0 / ray.direction` produces `0.0 * Infinity = NaN` if a ray runs
+// parallel to a box face AND its origin lies right on that face!
+//   - `intersectAabb` and `clipRayToBox` branch explicitly on `direction[axis] == 0.0`.
+//   - `safeInverse` replaces tiny/zero components with finite `kFlatInverse = 1e20`,
+//     and `boxEntry` treats flat axes whose origin lies in `[lo, hi]` as `[-kNever, +kNever]`.
+// ============================================================================
 
 import types;
 

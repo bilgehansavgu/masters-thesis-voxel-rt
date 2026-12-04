@@ -1,3 +1,40 @@
+// ============================================================================
+// READING ORDER: FILE 35 (after FramePipeline.cpp)
+// ============================================================================
+// PURPOSE:
+// The thesis's reproducible GPU benchmarking engine! Read this carefully —
+// good systems/graphics benchmarking methodology is a huge part of a strong
+// thesis evaluation chapter.
+//
+// 5 BENCHMARKING DEFENSES BUILT INTO THIS FILE (STUDY EACH ONE!):
+//   1. **Clock + Time Settled Warm-up (`warmUp`, lines 155-199)**:
+//      A fixed warm-up frame count is broken because 60 frames takes seconds
+//      for a slow tracer and milliseconds for a fast one, AND modern GPU
+//      drivers run a newly compiled shader slower for ~5 seconds AND idle
+//      laptop GPUs clock down to a few hundred MHz!
+//      `warmUp` loops full camera orbits until ALL THREE hold:
+//        (a) Elapsed time >= `minSeconds`,
+//        (b) GPU graphics clock is steady within 1% for 4 consecutive samples,
+//        (c) Last 3 orbit medians agree within 2% (`lastOrbitsAgree`).
+//   2. **Median of Repeat Medians (lines 366-399)**:
+//      Runs `repeats` full 360-degree camera orbits of `frames` each, computes
+//      each repeat's median trace time, and reports the **median of repeat
+//      medians** plus `spread_between_repeats_percent` to expose thermal
+//      throttling or OS jitter!
+//   3. **Separate Un-timed Counting Pass (`measureRayWork`, lines 76-109)**:
+//      Counting shaders are slower because of counters and branches, so
+//      `measureRayWork` runs AFTER all timed repeats finish and never pollutes
+//      frame timings.
+//   4. **Self-Contained JSON Provenance (`run` + `summary`)**:
+//      Records GPU/driver version, register count (`shader_statistics`),
+//      clock MHz after every repeat, BVH/octree build time, VRAM breakdown,
+//      and exact camera pose so `restoreResult()` can reopen ANY saved result!
+//   5. **Exact Fixed-View A/B Verification (`compareView`, lines 502-550)**:
+//      Freezes the exact `Ray` buffer from condition A, checks that condition
+//      B received bit-identical rays, and runs `core::compareHits` to prove
+//      that skipping/tracer variants agree on every single pixel!
+// ============================================================================
+
 #include "Benchmark.h"
 
 #include "FramePipeline.h"

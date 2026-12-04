@@ -2,6 +2,16 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 25B (after Tracer.h)
+// ============================================================================
+// PURPOSE:
+// Owns the two flat GPU buffers crossing the Tracer Socket every frame:
+// `rays` (`core::Ray[width * height]`, ~66 MB @ 1080p) and `hits`
+// (`core::Hit[width * height]`, ~33 MB @ 1080p), plus `RayOrder` (`Rows` vs.
+// `Tiles` 8x4 warp-coherent mapping via `THESIS_RAY_INDEX`).
+// ============================================================================
+
 #include "thesis/gpu/Buffer.h"
 #include "thesis/shared/RayOrder.h"
 

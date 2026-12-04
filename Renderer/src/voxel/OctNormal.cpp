@@ -1,3 +1,20 @@
+// ============================================================================
+// READING ORDER: FILE 7B (after OctNormal.h, before normals.slang as File 7C)
+// ============================================================================
+// PURPOSE:
+// CPU implementation of 16-bit octahedral normal encoding (`encodeNormal`) and
+// decoding (`decodeNormal`), bit-for-bit aligned with `shaders/common/normals.slang`.
+//
+// KEY MATH STEPS:
+//   - `encodeNormal`:
+//       1. Project onto octahedron: `(x, y) = (nx, ny) / (|nx| + |ny| + |nz|)`.
+//       2. If `nz < 0` (lower hemisphere), reflect across the 4 diamond edges:
+//          `foldedX = (1 - |y|) * signNotZero(x)`, `foldedY = (1 - |x|) * signNotZero(y)`.
+//       3. Map `[-1, 1] -> [0, 255]` (`toByte`) and pack into `uint16_t`: `x | (y << 8)`.
+//   - `decodeNormal`: Unpacks bytes back to `[-1, 1]`, reconstructs `z = 1 - |x| - |y|`,
+//     unfolds if `z < 0`, and normalizes back onto the unit sphere.
+// ============================================================================
+
 #include "thesis/voxel/OctNormal.h"
 
 #include <glm/geometric.hpp>

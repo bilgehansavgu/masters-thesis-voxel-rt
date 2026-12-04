@@ -1,3 +1,29 @@
+// ============================================================================
+// READING ORDER: FILE 31D (after HardwarePipelineTracer.cpp)
+// ============================================================================
+// PURPOSE:
+// Shared helper module imported by both `trace_pipeline.slang` (FILE 31E) and
+// `trace_pipeline_reorder.slang` (FILE 31F). Implements the building blocks
+// for every stage of a Vulkan Ray Tracing Pipeline:
+//
+//   - `Payload`: tiny 16-byte `Hit` struct passed between RayGen, ClosestHit,
+//     and Miss shaders (keeping payload small is critical for RT register
+//     pressure!).
+//   - `testBrick()` (Intersection shader for `hardware_pipeline` & `reorder_hit`):
+//     Runs `closest.test(ray, PrimitiveIndex())` for each candidate box the RT
+//     core hits, and calls `ReportHit(closest.t, 0, primitiveHit)` so the RT
+//     core automatically tracks the smallest `t` across all candidate bricks
+//     and stores `PrimitiveHit` as the winning hit attributes!
+//   - `testBox()` (Intersection shader for `reorder_box` ONLY):
+//     Does NOT traverse the brick! It merely computes `[enter, exit]` against
+//     the primitive's AABB and calls `ReportHit(enter, 0, BoxExit{exit})`,
+//     requiring `exit > ray.tMin` strictly so the ray always makes forward
+//     progress when it restarts from `exit` on a brick miss!
+//   - `finishHit()` (Closest-hit shader): runs ONCE per hitting ray to finish
+//     deferred normal decoding (`closest.finish()`) and record the final work
+//     counter / ray log entry.
+// ============================================================================
+
 // What every ray tracing pipeline of the hardware pipeline tracers shares: the resources, the
 // payload, and the work of the intersection and closest-hit shaders. The entry points themselves
 // are in trace_pipeline.slang and trace_pipeline_reorder.slang, because Slang only compiles entry

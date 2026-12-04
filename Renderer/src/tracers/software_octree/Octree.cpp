@@ -1,3 +1,22 @@
+// ============================================================================
+// READING ORDER: FILE 28C (after Octree.h)
+// ============================================================================
+// PURPOSE:
+// Builds the sparse octree on the CPU using **3D Morton codes (Z-order curve)**.
+//
+// WHY MORTON CODES MAKE OCTREE CONSTRUCTION SO CLEAN:
+// Interleaving the bits of `(x, y, z)` (`spreadBits(x) | spreadBits(y)<<1 |
+// spreadBits(z)<<2`) puts the top bit of `(x, y, z)` in bits `[3*L+2 .. 3*L]`
+// for each octree level `L`!
+// That gives a magical property: once we sort `(mortonCode, primitiveId)`
+// pairs by `code`, EVERY sub-cube at EVERY level of the octree occupies one
+// contiguous slice `[begin, end)` of the sorted array!
+//
+// `Builder::fillTile(tile, level, begin, end)` therefore just scans through
+// the 8 child octants `0..7` at `(code >> (3 * level)) & 7` in a single linear
+// pass — no pointer-heavy tree allocation, no hashing, and great cache locality.
+// ============================================================================
+
 #include "thesis/tracers/software_octree/Octree.h"
 
 #include "thesis/tracers/software_octree/OctreeShared.h"

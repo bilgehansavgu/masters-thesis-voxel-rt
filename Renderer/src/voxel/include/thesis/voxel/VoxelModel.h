@@ -2,6 +2,31 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 8
+// ============================================================================
+// PURPOSE:
+// Defines the canonical, uncompressed sparse voxel representation (`VoxelModel`)
+// output by the voxelizer and consumed by every encoding (`IEncoding`).
+//
+// WHY SPARSE N x N x N BRICKS?
+// A 2048^3 dense grid has 8.5 billion voxels, >99% of which are empty air.
+// Grouping the grid into N x N x N bricks (N = 8, 16, or 32) and storing ONLY
+// non-empty `VoxelBrick`s cuts memory drastically while keeping local 3D locality.
+//
+// BIT-PACKING & C++20 NOTES:
+// - `occupancy` packs 64 voxels into each `uint64_t` word:
+//     * `index >> 6` is fast integer division by 64 (which word holds `index`).
+//     * `index & 63` is fast modulo 64 (which bit `0..63` inside that word).
+//     * `1ull << (index & 63)` builds a 64-bit mask (`ull` = `unsigned long long`,
+//       crucial because `1 << 40` on a 32-bit `int` is undefined behavior!).
+// - `normals` stores ONLY filled voxels in ascending bit order (not empty air!).
+//   `std::popcount(word)` (C++20 `<bit>`) counts set bits in 1 CPU instruction.
+// - `bool operator==(const VoxelBrick&) const = default;` (C++20 defaulted
+//   equality): compiler automatically compares every member field for round-trip
+//   lossless verification (`sameVoxels(decode(encode(m)), m)`).
+// ============================================================================
+
 #include <glm/vec3.hpp>
 
 #include <bit>

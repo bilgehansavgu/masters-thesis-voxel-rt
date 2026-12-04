@@ -1,3 +1,29 @@
+// ============================================================================
+// READING ORDER: FILE 33C (after shade.slang)
+// ============================================================================
+// PURPOSE:
+// Diagnostic visualization shader (views 5..12): renders the per-ray `RayWork`
+// counters (`work.slang`, FILE 18) as perceptually uniform **Viridis** heatmaps
+// or categorical maps — the tool used to visually diagnose WHY one tracer or
+// encoding is faster or slower than another!
+//
+// HIGHLIGHTS TO NOTICE:
+//   - **Viridis colormap (`viridis(t)`)**: 6th-degree polynomial approximation
+//     evaluated via Horner's method (`c[k] + x * value`). Matches the CPU color
+//     bar legend (`ColorScale.cpp`) bit-for-bit! Supports both linear and log2
+//     scales (`scalePosition`).
+//   - **Mode 3 (`WorkHitCell`)**: reproduces Figure 7 of Reichl et al. (2012) —
+//     colors each pixel by whether the hit came from a height-field cell, a
+//     single-run cell, or a multi-run cell!
+//   - **Mode 6 (`WorkSkipLevel`)**: uses `firstbithigh(work.skippedLevels)` to
+//     show the LARGEST mipmap square (2x2 up to 64x64) that the ray skipped!
+//   - **Warp-Max mode (`gParams.warpSize > 0`, lines 127-135)**:
+//     A GPU warp stays occupied until its SLOWEST lane finishes! Setting
+//     `warpSize = 32` replaces each pixel's count with the MAX across its
+//     32-ray warp slice `[k*32 .. (k+1)*32)`, immediately exposing **warp
+//     divergence** hotspots (silhouette edges, grazing angles, deep cavities)!
+// ============================================================================
+
 // Shading of the work counters: the work of each ray → image. For diagnosis: it shows where
 // rays do much work. The counters come from the counting variant of a tracer (work.slang).
 

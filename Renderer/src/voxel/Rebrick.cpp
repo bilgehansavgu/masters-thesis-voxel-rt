@@ -1,3 +1,22 @@
+// ============================================================================
+// READING ORDER: FILE 10B (after Rebrick.h)
+// ============================================================================
+// PURPOSE:
+// Implements fast parallel splitting (`from > to`, e.g., 32^3 -> 8^3) and
+// merging (`from < to`, e.g., 8^3 -> 32^3) of `VoxelBrick`s.
+//
+// BIT-HACKING INSIGHT (`rowBits` + `filledBeforeWord`):
+// Because brick sizes are 8, 16, or 32 (all divisors of 64!), every X-row of a
+// brick lies completely inside ONE 64-bit word of `occupancy`!
+// Instead of copying one voxel bit at a time:
+//   - `rowBits()` extracts an entire 8-, 16-, or 32-bit X-row with one shift+mask.
+//   - `filledBeforeWord()` + `std::popcount()` finds the exact slice of packed
+//     normals for that entire row in O(1), copying all row normals at once with
+//     `std::copy_n`!
+//   - Both `split()` and `merge()` run across all CPU cores via
+//     `std::for_each(std::execution::par, ...)`.
+// ============================================================================
+
 #include "thesis/voxel/Rebrick.h"
 
 #include <glm/vec3.hpp>

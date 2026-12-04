@@ -1,3 +1,13 @@
+// ============================================================================
+// READING ORDER: FILE 28D (after Octree.cpp)
+// ============================================================================
+// PURPOSE:
+// The `software_octree` tracer plugin. Follows the exact same plugin lifecycle
+// as `GridTracer` (FILE 27D): downloads bounds, builds `Octree` on CPU, uploads
+// `nodes_` and `items_` SSBOs, prepares timed & counting shaders via
+// `TraceKernels`, and reports structure memory + CPU build time.
+// ============================================================================
+
 // Octree tracer: a compute shader that walks a sparse octree over the boxes of the primitives.
 // No help from the ray tracing hardware.
 //

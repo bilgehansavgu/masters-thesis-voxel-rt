@@ -1,6 +1,14 @@
-// The inline bit layout of the 2012 brick format: the attributes are next to the heights (the
-// order of the paper). Used by the primitive kinds brick2012_inline and brick2012_inline_mip.
-// Bits: thesis/shared/Brick2012.h. Encoder: src/encodings/brick2012.
+// ============================================================================
+// READING ORDER: FILE 22B (after brick2012.slang)
+// ============================================================================
+// PURPOSE:
+// `InlineLayout : IBrickLayout` — tells `brick2012.slang` how to unpack the
+// 32-bit inline cell layout (used by `brick2012_inline` and `brick2012_inline_mip`):
+//   - 1 cell = 1 full 32-bit `uint` in `gBrickCells`
+//   - HEIGHT normal sits right inside bits 8..23 of the cell (instant O(1) read!)
+//   - POINTER normals sit immediately after the column's `runCount` run words in
+//     `gBrickIndirection`.
+// ============================================================================
 
 import brick2012;
 #include "thesis/shared/Brick2012.h"

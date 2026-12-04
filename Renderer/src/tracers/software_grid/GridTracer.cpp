@@ -1,3 +1,24 @@
+// ============================================================================
+// READING ORDER: FILE 27D (after UniformGrid.cpp)
+// ============================================================================
+// PURPOSE:
+// The `software_grid` tracer plugin. Connects the CPU `UniformGrid` builder to
+// the GPU compute shader (`trace_software_grid.slang`) via `TraceKernels`.
+//
+// STUDY CHECKLIST — NOTICE THE STANDARD TRACER PLUGIN LIFECYCLE:
+//   1. Constructor: configures `TraceKernels` with shader stem name
+//      (`trace_software_grid`), tracer-private bindings (`cells`, `items`), and
+//      push-constant byte size (`sizeof(TraceParams) == 48`).
+//   2. `prepare(scene)`: downloads primitive AABBs from `GpuScene`, times the
+//      CPU structure build (`std::chrono::steady_clock`), uploads `cellStart`
+//      and `items` to GPU storage buffers, and calls `kernels_.prepare(scene)`
+//      to load the timed & counting SPIR-V shaders for `scene.primitiveKind`.
+//   3. `trace` / `traceCounting`: binds `cells_` and `items_`, fills `rayCount`
+//      in push constants, and dispatches through `TraceKernels`.
+//   4. `memoryBytes()`: reports VRAM consumed strictly by the acceleration
+//      structure (excluding the shared scene/brick data) for the benchmark table.
+// ============================================================================
+
 // Grid tracer: a compute shader that walks a uniform grid over the boxes of the primitives.
 // No help from the ray tracing hardware.
 //

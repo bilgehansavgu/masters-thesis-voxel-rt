@@ -1,3 +1,16 @@
+// ============================================================================
+// READING ORDER: FILE 6B (after TriangleMesh.h)
+// ============================================================================
+// PURPOSE:
+// Loads ASCII or binary (little/big-endian) `.ply` triangle meshes via `miniply`
+// (OBJ and glTF/GLB loaders live beside it in `ObjLoader.cpp` / `GltfLoader.cpp`).
+//
+// C++ NOTE:
+// `static_assert(sizeof(glm::vec3) == 3 * sizeof(float))` guarantees `glm::vec3`
+// has zero hidden padding bytes so `miniply` can write XYZ floats directly into
+// `mesh.positions.data()` without an extra copy!
+// ============================================================================
+
 #include "thesis/mesh/TriangleMesh.h"
 
 #include <miniply.h>

@@ -1,3 +1,13 @@
+// ============================================================================
+// READING ORDER: FILE 5B (after Camera.h)
+// ============================================================================
+// PURPOSE:
+// Converts spherical orbit angles into an orthonormal pinhole camera basis
+// (`right = normalize(cross(forward, worldUp))`, `up = cross(right, forward)`)
+// scaled by `tan(fov / 2)` and `aspectRatio`, and computes the framing distance
+// (`radius / sin(fov / 2)`) that fits a scene's bounding sphere inside the view.
+// ============================================================================
+
 #include "thesis/core/Camera.h"
 
 #include <glm/common.hpp>

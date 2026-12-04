@@ -1,3 +1,23 @@
+// ============================================================================
+// READING ORDER: FILE 27C (after UniformGrid.h)
+// ============================================================================
+// PURPOSE:
+// Builds the CSR `UniformGrid` in O(N_cells + N_overlaps) time using a classic
+// two-pass counting sort (prefix sum / exclusive scan):
+//   Pass 1: Count how many primitive AABBs overlap each cell `c`, storing the
+//           count at `cellStart[c + 1]`.
+//   Scan  : Prefix-sum `cellStart` in place so `cellStart[c]` becomes the exact
+//           start offset of cell `c` in `items`, and `cellStart[c + 1]` is its
+//           exclusive end offset.
+//   Pass 2: Maintain a write cursor `next[c]` initialized to `cellStart[c]` and
+//           scatter each primitive index into every cell its AABB overlaps.
+//
+// Note: Because a single primitive's AABB may straddle cell boundaries (for
+// non-aligned box scenes), its index can appear in multiple cells! When the
+// scene is brick-aligned (`scene.primitiveGrid`), `chooseGridFrame` snaps cell
+// size to brick size so each brick lands in exactly 1 cell.
+// ============================================================================
+
 #include "thesis/tracers/software_grid/UniformGrid.h"
 
 #include <algorithm>

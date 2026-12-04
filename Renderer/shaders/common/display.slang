@@ -1,3 +1,14 @@
+// ============================================================================
+// READING ORDER: FILE 33A (after camera_rays.slang)
+// ============================================================================
+// PURPOSE:
+// Tiny shared display-output helper imported by both `shade.slang` (FILE 33B)
+// and `shade_work.slang` (FILE 33C):
+//   - `backgroundColor(v)`: smooth vertical sky gradient for missed rays.
+//   - `toDisplay(color)`: clamps to [0, 1] and applies gamma encoding
+//     (`pow(color, 1 / 2.2)`) before writing to the RGBA8 storage texture.
+// ============================================================================
+
 // What every shading kernel does the same way: the background and the conversion for the screen.
 
 #include "thesis/shared/ViewColors.h"

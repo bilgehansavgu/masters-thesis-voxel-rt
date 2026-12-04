@@ -1,3 +1,17 @@
+// ============================================================================
+// READING ORDER: FILE 26B (after NullTracer.cpp)
+// ============================================================================
+// PURPOSE:
+// The simplest possible compute shader in the renderer — 1D dispatch with 64
+// threads per workgroup, reading 1 `Ray` (32 bytes = 1 GPU L2 cache sector)
+// and writing 1 miss `Hit` (16 bytes).
+//
+// WHY `[numthreads(64, 1, 1)]`?
+// On NVIDIA GPUs a warp is 32 threads (on AMD a wavefront is 32 or 64). Using
+// 64 threads per workgroup ensures full warp/wavefront occupancy on both
+// vendors without wasting lanes. Every compute tracer in this project uses 64.
+// ============================================================================
+
 // Null tracer: read each ray, write a miss. The floor every tracer pays for the ray and hit lists.
 
 import types;

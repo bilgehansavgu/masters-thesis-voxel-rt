@@ -1,12 +1,33 @@
-// Counts the work of one ray: how many cells or nodes of the search structure it read, how many
-// primitives it was tested against, how many cells, mipmap cells and runs it visited inside the
-// bricks. For one chosen ray it also writes every step to the ray log (thesis/shared/RayLog.h),
-// so the window can show what that ray did (the ray inspector).
+// ============================================================================
+// READING ORDER: FILE 18 (Part 3: GPU Brick Traversal, Mipmaps & Work Counters)
+// ============================================================================
+// PURPOSE:
+// Implements `WorkCounter`, the zero-overhead GPU telemetry & single-ray logging
+// system shared by every tracer and primitive shader.
 //
-// Every tracer shader is compiled twice. In the timed variant this struct is empty and every
-// call below does nothing, so counting costs no time. The counting variant is compiled with
-// -D THESIS_COUNT_WORK and writes one RayWork for each ray. It is for diagnosis only and is
-// never timed.
+// THREE BIG GPU IDEAS IN THIS FILE:
+// 1. Zero-Cost Compile-Time Stripping (`#ifdef THESIS_COUNT_WORK`):
+//    Every tracer shader is compiled TWICE:
+//      - Timed (`.spv`): `WorkCounter` is an EMPTY struct with empty `{}` methods.
+//        The compiler eliminates 100% of counter instructions — zero benchmark bias!
+//      - Counting (`.counting.spv`): Counts `structureSteps`, `primitiveTests`,
+//        `mipmapCells`, `mipmapSkips`, `skippedLevels`, `cells`, `runs`, `hitCell`,
+//        `cycles`, AND logs every step of ONE picked ray into `gRayLog` (slot 16).
+// 2. Multi-Stage RT Pipeline Coherence (`globallycoherent` + `resume()`):
+//    In a compute shader (`software_*`, `hardware`), a ray starts and finishes in
+//    ONE shader invocation (`start` -> `store`). In a ray tracing pipeline
+//    (`hardware_pipeline*`), one ray bounces across RayGen -> Intersection ->
+//    ClosestHit/Miss stages — possibly moving across GPU Streaming Multiprocessors
+//    (SMs) under Shader Execution Reordering! Declaring `gRayWork` and `gRayLog`
+//    `globallycoherent` bypasses per-SM L1 caches so `resume(rayIndex)` in the next
+//    stage always sees fresh counts and log entries from the previous stage!
+// 3. Per-Warp GPU Clock Cycles (`clock2x32ARB().x`):
+//    Reads the SM's hardware cycle counter (`VK_KHR_shader_clock`, subgroup scope)
+//    at `start()` and subtracts it at `store()`. Because warp threads run in lockstep,
+//    a ray that finishes early waits for the slowest ray in its warp — so `cycles`
+//    visualizes true warp-level execution cost! (Invalid in RT pipelines where a ray
+//    can migrate between SMs with different clock counters, see `ITracer::countsCycles()`.)
+// ============================================================================
 
 import types;
 #include "thesis/shared/Bindings.h"

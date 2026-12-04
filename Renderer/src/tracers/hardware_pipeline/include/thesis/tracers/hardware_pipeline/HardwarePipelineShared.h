@@ -1,4 +1,13 @@
 /* Side: Shared */
+/* ============================================================================
+ * READING ORDER: FILE 31A (after trace_hardware.slang)
+ * ============================================================================
+ * PURPOSE:
+ * Shared descriptor binding for the 3 Vulkan Ray Tracing Pipeline tracers
+ * (`hardware_pipeline`, `hardware_pipeline_reorder_hit`, and
+ * `hardware_pipeline_reorder_box`). Binds the exact same GPU TLAS at binding 2.
+ * ============================================================================
+ */
 /* What the C++ side and the shaders of the hardware pipeline tracers both know: the ONLY place these
  * numbers are written. Read by HardwarePipelineTracer.cpp and the shaders in ../../../../shaders/.
  * Like thesis/shared/Bindings.h, this file may contain nothing but #defines and comments.

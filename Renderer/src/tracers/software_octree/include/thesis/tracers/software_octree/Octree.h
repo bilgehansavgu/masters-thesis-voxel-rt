@@ -2,6 +2,20 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 28B (after OctreeShared.h)
+// ============================================================================
+// PURPOSE:
+// CPU representation of the flat tile-based Sparse Octree.
+//
+// WHY AN OCTREE BEATS A UNIFORM GRID ON SPARSE VOXEL SCENES:
+// A uniform grid stores all N^3 cells, even when 95%+ of the volume is empty
+// air, and forces every ray to step through empty air 1 cell at a time.
+// An octree rounds the grid up to a `2^depth` power-of-two cube and collapses
+// any empty sub-cube (even a huge 64x64x64 region of air) into a single 4-byte
+// `EMPTY` word. Both memory and traversal steps drop dramatically!
+// ============================================================================
+
 #include "thesis/core/GpuTypes.h"
 #include "thesis/tracing/GridFrame.h"
 

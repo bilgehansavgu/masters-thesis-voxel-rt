@@ -2,6 +2,29 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 34A (after HitShading.h)
+// ============================================================================
+// PURPOSE:
+// The single unified 3-stage GPU rendering pipeline shared by Interactive mode,
+// Headless Screenshots, and the CLI Benchmark:
+//
+//   [1. CameraRays]  -->  barrier  -->  [2. ITracer socket]  -->  barrier  -->  [3. HitShading]
+//      (gRays)                           (gRays -> gHits)                       (gHits -> RGBA8)
+//
+// WHY SHARE ONE `FramePipeline` ACROSS ALL MODES?
+// Because what you see in the interactive window is guaranteed to execute the
+// exact same shaders, ray order, barriers, and GPU timers as the thesis
+// benchmark!
+//
+// Also notice two important experimental features built right into it:
+//   - `freezeRays()`: freezes `gRays` once so fixed-view A/B comparisons test
+//     BIT-IDENTICAL rays across two tracers or encodings!
+//   - `countWork` + `setLoggedRay()`: switches stage 2 from timed `trace()` to
+//     diagnostic `traceCounting()`, lazily allocating `work_` (`RayWork`) and
+//     `log_` (`RayLogBuffer`) so timed runs pay ZERO instrumentation cost!
+// ============================================================================
+
 #include "FrameStages.h"
 
 #include "thesis/core/Camera.h"

@@ -2,6 +2,25 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 37A (after main.cpp)
+// ============================================================================
+// PURPOSE:
+// Core RAII (Resource Acquisition Is Initialization) Vulkan buffer wrapper
+// backed by VMA (Vulkan Memory Allocator).
+//
+// C++20 / VULKAN PATTERN TO NOTICE:
+//   - **Move-only (`Buffer(Buffer&&)` enabled, copy constructor `= delete`)**:
+//     Guarantees every GPU allocation has ONE clear owner and is automatically
+//     freed in `~Buffer()` — impossible to double-free or leak VRAM!
+//   - **`VkDeviceAddress address()`**: 64-bit GPU pointer used by hardware
+//     ray tracing (`AccelerationStructure` builds and Shader Binding Tables).
+//   - **3 memory tiers (`MemoryUsage`)**:
+//       * `DeviceLocal`: fastest GPU VRAM (cannot be CPU-mapped directly; use
+//         `uploadBuffer` / `downloadBuffer` via a temporary staging buffer).
+//       * `Upload` / `Readback`: CPU-visible persistently mapped buffers.
+// ============================================================================
+
 #include <vk_mem_alloc.h>
 #include <vulkan/vulkan.h>
 

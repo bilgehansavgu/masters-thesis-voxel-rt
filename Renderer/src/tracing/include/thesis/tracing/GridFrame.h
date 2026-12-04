@@ -2,6 +2,19 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 25D (after GpuScene.h)
+// ============================================================================
+// PURPOSE:
+// Shared 3D regular grid framing (`origin`, `cellSize`, `size`) used by BOTH
+// `software_grid` and `software_octree` (following `ARCHITECTURE.md` §4: code
+// shared by two plugins lives down in the socket library `tracing/`!).
+// When `core::Scene::primitiveGrid` is provided (e.g., whole bricks), each
+// primitive maps to ONE cell (`oneCellEach = true`); otherwise `chooseGridFrame`
+// sizes a cubic grid (~4 cells per primitive) and inserts boxes into every cell
+// they touch.
+// ============================================================================
+
 #include "thesis/core/GpuTypes.h"
 #include "thesis/core/Scene.h"
 

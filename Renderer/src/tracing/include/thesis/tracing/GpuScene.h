@@ -2,6 +2,16 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 25C (after RayBatch.h)
+// ============================================================================
+// PURPOSE:
+// Uploads a `core::Scene` ONCE into GPU VRAM (`primitiveBounds` at binding 8 +
+// all encoding-specific `primitiveData` buffers at bindings 9..15), then shares
+// it read-only across every tracer. Tracers call `primitiveBindings()` and
+// `bindPrimitiveData()` without ever knowing which encoding is active!
+// ============================================================================
+
 #include "thesis/core/Scene.h"
 #include "thesis/gpu/Buffer.h"
 #include "thesis/gpu/ComputeKernel.h"

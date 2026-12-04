@@ -1,3 +1,37 @@
+// ============================================================================
+// READING ORDER: FILE 31C (after BoxOverlap.h)
+// ============================================================================
+// PURPOSE:
+// One C++ plugin registering THREE closely-related thesis experiments using
+// the Vulkan Ray Tracing Pipeline (`VK_KHR_ray_tracing_pipeline`, OptiX-style
+// RayGen -> Intersection -> ClosestHit / Miss stages) and NVIDIA Shader
+// Execution Reordering (`VK_NV_ray_tracing_invocation_reorder`, Ada/Blackwell
+// hardware SER):
+//
+//   1. `hardware_pipeline`:
+//      Same GPU BVH as `hardware`, but dispatched via `vkCmdTraceRaysKHR`
+//      instead of inline compute `RayQuery`. Tests whether RT pipeline
+//      hardware scheduling beats or trails inline `RayQuery` for voxel bricks.
+//   2. `hardware_pipeline_reorder_hit` (SCIENTIFIC CONTROL):
+//      Runs the brick intersection BEFORE calling `ReorderThread`, then groups
+//      hitting vs. missing rays only right before `closestHit` decodes the
+//      normal. Isolates SER's fixed call cost + post-hit gain alone!
+//   3. `hardware_pipeline_reorder_box` (THE NOVEL SER EXPERIMENT):
+//      Breaks the brick traversal OUT of the intersection shader!
+//      - Pass 1 (RT core): finds ONLY the nearest brick AABB (`intersectBox`).
+//      - SER (`ReorderThread` with coherence hint = `brickIndex`): physically
+//        shuffles GPU threads across warps so rays hitting the SAME brick (or
+//        nearby bricks) execute side-by-side in the same warp!
+//      - Pass 2 (RayGen): runs the brick DDA test with higher memory/branch
+//        coherence; if the brick turns out to be a miss (grazed air inside the
+//        brick), steps `tMin` past `boxExit` and repeats!
+//
+// ALSO READ THE COMMENT ON `countsCycles()` (lines ~163-170):
+// A textbook GPU architecture lesson — `TraceRay` is a Vulkan invocation-repack
+// instruction, so a ray can migrate to a different SM with a different clock
+// offset, making per-ray subgroup cycle deltas meaningless in RT pipelines!
+// ============================================================================
+
 // Hardware pipeline tracers: the GPU builds and walks the same BVH as the hardware tracer
 // (tracing::BoxBvh), but the rays run in a ray tracing pipeline (vkCmdTraceRays) instead of a ray
 // query inside a compute shader. This is the model of OptiX: the GPU calls an intersection

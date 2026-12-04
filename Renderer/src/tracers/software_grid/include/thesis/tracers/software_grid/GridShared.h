@@ -1,4 +1,14 @@
 /* Side: Shared */
+/* ============================================================================
+ * READING ORDER: FILE 27A (after trace_null.slang)
+ * ============================================================================
+ * PURPOSE:
+ * Shared C++ / Slang descriptor binding numbers for the uniform grid tracer.
+ * Notice how bindings 2 and 3 sit inside the tracer-private range
+ * [THESIS_BINDING_TRACER_FIRST .. THESIS_BINDING_TRACER_LAST] (2..9) reserved
+ * in shared/Bindings.h (FILE 1A).
+ * ============================================================================
+ */
 /* What the C++ side and the shader of the grid tracer both know: the ONLY place these numbers are
  * written. Read by GridTracer.cpp and trace_software_grid.slang. Like thesis/shared/Bindings.h,
  * this file may contain nothing but #defines and comments.

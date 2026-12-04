@@ -1,9 +1,30 @@
-// Shared GPU data formats. CPU mirror: src/core/include/thesis/core/GpuTypes.h.
-// tests/TestShaderLayouts.cpp compares the two field by field, using the compiler's own layout
-// report, so a mismatch fails the tests instead of producing garbage.
+// ============================================================================
+// READING ORDER: FILE 2A (read alongside GpuTypes.h as File 2B)
+// ============================================================================
+// PURPOSE:
+// Defines every fundamental data structure exchanged between CPU (C++) and GPU
+// (Slang shaders): `Ray`, `Hit`, `RayWork`, `RayLogEntry`, `Aabb`, `PrimitiveHit`.
 //
-// Binding slots are not written here: they come from shared/include/thesis/shared/Bindings.h,
-// which C++ and shaders both include.
+// CPU mirror: `src/core/include/thesis/core/GpuTypes.h`.
+// `tests/TestShaderLayouts.cpp` automatically inspects Slang's reflection JSON
+// and checks every struct size and field byte-offset against C++ `offsetof()`.
+//
+// KEY GPU MEMORY LAYOUT LESSON (`std430` ALIGNMENT):
+// - `Ray` is 32 bytes: `float3 origin` (12B) + `float tMin` (4B) = 16B, followed
+//   by `float3 direction` (12B) + `float tMax` (4B) = 16B. Packing scalar floats
+//   into the 4-byte tail of `float3` wastes zero bytes and keeps `direction`
+//   aligned to a 16-byte boundary!
+// - `Aabb` uses 6 scalar `float`s (`minX..maxZ`) + `pad0, pad1` (32 bytes total)
+//   so it matches Vulkan's `VkAabbPositionsKHR` directly! Using two `float3`
+//   fields in Slang would insert 4 bytes of padding after `lo` and break Vulkan's
+//   hardware BVH builder!
+// - `Hit` is 16 bytes (`t`, `primitive`, `face`, `attributes`).
+// - `RayWork` is 40 bytes (10 `uint` counters written ONLY by `.counting.spv`,
+//   including mipmap stats and `VK_KHR_shader_clock` warp `cycles` / `clockStart`).
+// - `PrimitiveHit` stays in shader registers during traversal: `detail` records
+//   WHERE inside a brick the hit happened so normal decoding is deferred until
+//   the winning hit is known (`ClosestHit::finish()`).
+// ============================================================================
 
 public struct Ray
 {

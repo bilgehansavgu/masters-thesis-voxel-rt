@@ -1,16 +1,25 @@
 /* Side: Shared */
-/* Bits of the hit list entries: the ONLY place these numbers are written.
+/* ============================================================================
+ * READING ORDER: FILE 1B (after Bindings.h)
+ * ============================================================================
+ * PURPOSE:
+ * Shared C++ / Slang bit definitions for `Hit.attributes` and `RayWork.hitCell`.
  *
- * Read by the shaders (tracers, primitive kinds, shading) and by C++ (tests, benchmark).
- * Like Bindings.h, this file may contain nothing but #defines and comments.
+ * 1. `Hit.attributes` (32-bit unsigned integer written ONCE per ray after the
+ *    closest hit is known):
+ *    - bits 0..15 (`THESIS_HIT_NORMAL_MASK = 0xFFFF`):
+ *      16-bit octahedral-encoded surface normal (see `OctNormal.h` / `normals.slang`).
+ *    - bit 16 (`THESIS_HIT_HAS_NORMAL = 0x10000`):
+ *      1 for voxel encodings that store per-voxel normals; 0 for plain boxes
+ *      (which shade using their geometric cube face normal instead).
  *
- * Hit.attributes: what the primitive kind stores for the point that was hit. A tracer reads it
- * once for each ray, after it knows the closest hit.
- *   bits 0..15  the stored surface normal, packed (src/voxel/OctNormal.h, shaders/common/normals.slang)
- *   bit 16      set when the primitive kind stores a normal. The box kind does not.
- *
- * RayWork.hitCell: the kind of primary grid cell in which a ray found its hit. This is the
- * colour code of figure 7 in Reichl et al. 2012.
+ * 2. `RayWork.hitCell` (Reproduces Figure 7 of Reichl et al. 2012, Key 9):
+ *    Records what kind of primary-grid column produced the ray's winning hit:
+ *    - 0 (`NONE`):         Miss, or primitive kind without primary-grid columns
+ *    - 1 (`HEIGHT`):       Green — column has exactly 1 filled voxel
+ *    - 2 (`ONE_RUN`):      Blue  — `POINTER` column with 1 contiguous run of voxels
+ *    - 3 (`SEVERAL_RUNS`): Red   — `POINTER` column with 2+ separate runs
+ * ============================================================================
  */
 #ifndef THESIS_SHARED_HIT_H
 #define THESIS_SHARED_HIT_H

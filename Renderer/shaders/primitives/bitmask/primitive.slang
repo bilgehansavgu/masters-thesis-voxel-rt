@@ -1,14 +1,27 @@
-// Primitive kind "bitmask": one primitive is one voxel brick of the baseline format, one occupancy
-// bit for every voxel. Encoder: src/encodings/bitmask. Bit layout: thesis/bitmask/BitmaskShared.h. The
-// primitive contract is in ../box/primitive.slang.
+// ============================================================================
+// READING ORDER: FILE 24 (End of Part 3: Uncompressed Bitmask Baseline Shader)
+// ============================================================================
+// PURPOSE:
+// Implements the primitive contract (`intersectPrimitive` + `primitiveAttributes`)
+// for the uncompressed `bitmask` baseline encoding (1 occupancy bit per voxel).
 //
-// The brick test walks the ray across the columns of the brick, front to back, like the walk of
-// the 2012 format (shaders/common/brick2012.slang) without mipmap. It computes every distance with
-// the same formulas, so both formats give the same hit for the same ray. Inside a column it does
-// not test runs: it masks the bits of the voxels between the heights at which the ray enters and
-// leaves the column, and takes the first set bit in the direction of the ray.
-// WHY a walk of its own and not the 2012 one: that walk reads cells, runs and their bindings,
-// which this format does not have.
+// FAST BIT-MASK COLUMN INTERSECTION (lines 188-218):
+// Walks columns `(u = y, v = z)` front-to-back with the exact same 2D DDA math as
+// `brick2012.slang` (so hits match within tolerance!), then inside each column:
+//   1. Fetches all `N` occupancy bits (`8, 16, or 32` bits) into one 32-bit `uint bits`.
+//   2. Builds a 32-bit bitmask `bitsFromTo(hFirst, hLast)` covering ONLY the height
+//      interval `[min(wIn, wOut), max(wIn, wOut)]` that the ray sweeps in this column.
+//   3. `touched = bits & bitsFromTo(hFirst, hLast)` tests ALL `N` voxels in the
+//      column in ONE single bitwise AND instruction (zero RLE run loops!).
+//   4. If `touched != 0`:
+//      - If the entry height `wIn` is already inside a filled voxel, hit through side!
+//      - Otherwise `firstbitlow(touched)` (moving up, `directionW > 0`) or
+//        `firstbithigh(touched)` (moving down, `directionW < 0`) finds the EXACT first
+//        voxel hit in 1 hardware instruction!
+//   5. In `primitiveAttributes()`, `countbits(bits & ~(bits << 1))` counts rising
+//      `0 -> 1` bit edges (= the exact number of contiguous vertical runs!) to
+//      color the Reichl et al. Figure 7 cell-kind view cleanly!
+// ============================================================================
 
 import types;
 import work;

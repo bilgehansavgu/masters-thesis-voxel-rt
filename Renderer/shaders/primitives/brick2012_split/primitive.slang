@@ -1,9 +1,9 @@
-// Primitive kind "brick2012_split": one primitive is one voxel brick in the 2012 format, with
-// the attributes in their own buffer. Encoder: src/encodings/brick2012. Bit layout:
-// thesis/shared/Brick2012.h. The primitive contract is in ../box/primitive.slang.
-//
-// The test itself is in shaders/common/brick2012.slang and is the same for every layout of the
-// 2012 format. This file only names the layout, and that the bricks have no mipmap.
+// ============================================================================
+// READING ORDER: FILE 23B (wires SplitLayout + NoMipmap into brick2012.slang)
+// ============================================================================
+// Primitive kind "brick2012_split": 16-bit split cells + separate `attributes`
+// buffer, plain 1x1 column DDA (`NoMipmap`).
+// ============================================================================
 
 import types;
 import work;

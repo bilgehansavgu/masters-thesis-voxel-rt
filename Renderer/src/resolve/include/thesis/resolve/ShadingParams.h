@@ -2,6 +2,17 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 33D (after shade_work.slang)
+// ============================================================================
+// PURPOSE:
+// CPU-side catalog of all 13 visualization modes (`ShadingMode` 0..12) plus
+// helper predicates (`showsWork`, `showsCount`, `usesLight`) and parameters
+// (`LightDirection`, `ColorScale`, `warpSize`).
+// Notice `Side: CPU` — the UI and `HitShading` both read this header without
+// pulling Vulkan headers into pure CPU logic.
+// ============================================================================
+
 #include "thesis/resolve/ColorScale.h"
 
 #include <array>

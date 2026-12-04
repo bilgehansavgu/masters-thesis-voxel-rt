@@ -1,27 +1,27 @@
 /* Side: Shared */
-/* Bit layout and bindings of the bitmask brick format: the ONLY place these numbers are written.
+/* ============================================================================
+ * READING ORDER: FILE 16A (Uncompressed Bitmask Baseline Encoding)
+ * ============================================================================
+ * PURPOSE:
+ * Shared bit layout and descriptor bindings (slots 9..13) for the `bitmask`
+ * baseline encoding — NOT the 2012 format!
  *
- * The baseline that the 2012 format is measured against: each brick stores one occupancy bit for
- * every one of its N x N x N voxels, whether filled or empty, and one normal per filled voxel. It is
- * the voxel model's own form (thesis/voxel/VoxelModel.h) made readable for a shader. Read by the
- * C++ encoder (BitmaskEncoding.cpp) and by shaders/primitives/bitmask. Like
- * thesis/shared/Bindings.h, this file may contain nothing but #defines and comments.
+ * WHY THIS BASELINE EXISTS IN THE THESIS:
+ * To measure whether the 2012 column/RLE format actually saves memory and runs
+ * faster than storing raw 1-bit-per-voxel occupancy bitmasks directly!
+ *   - Raw occupancy memory per N^3 brick = `N^3 / 8` bytes:
+ *       * N = 8  ->   64 B  (smaller than 2012 split's 128 B cell grid!)
+ *       * N = 16 ->  512 B  (tied with 2012 split's 512 B cell grid!)
+ *       * N = 32 -> 4096 B  (2x larger than 2012 split's 2048 B cell grid!)
+ *   - Columns always run along X (`height = x`, `u = y`, `v = z`), so the N bits
+ *     of column `(u, v)` are ALREADY contiguous inside `VoxelBrick::occupancy`!
+ *   - Normals are stored compactly (only for filled voxels!) in binding 13,
+ *     indexed via N 16-bit `rowCounts` prefix sums (binding 12) + `popcount`!
  *
- * Columns run along x. Cell (u, v) of a brick is the column of N voxels at y = u and z = v, cell
- * index u + N * v, height = x. Bit `height` of column `cell` is voxel bit N * cell + height of the
- * voxel model, so the masks are the occupancy bits of the voxel model, unchanged.
- *
- * Buffers (bindings below):
- *   header      BitmaskModelHeader: grid origin, voxel size, N, brick count, voxel count
- *   brick table one BitmaskBrickRecord per brick: brick coordinate, index of its first normal
- *   masks       32-bit words, N * N * N / 32 per brick, in brick order. Column `cell` of brick b
- *               is bits (N * cell) % 32 .. + N - 1 of word b * N * N * N / 32 + N * cell / 32.
- *   row counts  16-bit words, N per brick, in brick order. Word v of a brick: the number of filled
- *               voxels in the rows of cells before row v (the cells u + N * v' with v' < v).
- *   normals     16-bit packed normals, one per filled voxel, per brick in cell order and ascending
- *               height (the voxel bit order). The normal of voxel `height` in cell (u, v) is at
- *               normalBase + row count v + filled voxels of cells (0, v) .. (u - 1, v)
- *               + filled voxels below `height` in the cell.
+ * Notice also `ARCHITECTURE.md` §1.7: because only the `bitmask` plugin reads
+ * these numbers, this shared header lives INSIDE `src/encodings/bitmask/include/`
+ * rather than in global `shared/`!
+ * ============================================================================
  */
 #ifndef THESIS_BITMASK_SHARED_H
 #define THESIS_BITMASK_SHARED_H

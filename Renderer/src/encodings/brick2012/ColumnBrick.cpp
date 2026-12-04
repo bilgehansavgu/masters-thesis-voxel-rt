@@ -1,3 +1,15 @@
+// ============================================================================
+// READING ORDER: FILE 13B (after ColumnBrick.h)
+// ============================================================================
+// PURPOSE:
+// Implements `choosePrimaryAxis` (sums `|nx|, |ny|, |nz|` of all brick normals
+// and picks the largest axis per Reichl et al. 2012), `toColumns` (walks every
+// `(u, v)` column from `height = 0..N-1`, merges contiguous filled voxels into
+// `Run`s, and locates each voxel's normal in O(1) via `filledBefore` prefix sums
+// + `std::popcount`), `fromColumns` (exact inverse), and `axisChoiceStatistics`
+// (compares the paper's normal-sum rule against the brute-force minimum-pointer axis).
+// ============================================================================
+
 #include "thesis/brick2012/ColumnBrick.h"
 
 #include "thesis/voxel/OctNormal.h"

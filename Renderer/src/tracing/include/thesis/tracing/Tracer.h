@@ -2,6 +2,30 @@
 
 // Side: GPU
 
+// ============================================================================
+// READING ORDER: FILE 25A (Part 4: The Tracer Socket & All 8 Tracers)
+// ============================================================================
+// PURPOSE:
+// Defines `ITracer` — THE central C++ extension point of the entire thesis!
+// Rule: a flat list of rays (`RayBatch::rays`) goes in; a flat list of hits
+// (`RayBatch::hits`) comes out at the exact same indices.
+//
+// CAPABILITY QUERIES (Zero `if (name == ...)` anywhere in the app!):
+// Instead of checking tracer names, callers query virtual capability methods:
+//   - `findsHits()`: `false` for `null` baseline (skipped by correctness tests).
+//   - `countsWork()` / `traceCounting()`: runs `.counting.spv` for work heatmaps
+//     and single-ray logging (`WorkOutput{perRay, log}`).
+//   - `countsStructureSteps()`: `false` for hardware tracers (NVIDIA RT cores
+//     hide internal BVH traversal steps from the shader!).
+//   - `countsCycles()`: `false` for RT-pipeline tracers (`vkCmdTraceRays` can
+//     migrate a ray across SMs with different clock counters!).
+//   - `warpsFollowRayList()`: `false` for RT-pipeline tracers (driver schedules
+//     ray-to-warp assignment dynamically!).
+//   - `prepare()` throws `UnsupportedScene` when a tracer cannot handle a scene
+//     (e.g., `hardware_pipeline_reorder_box` on overlapping boxes, or `software_grid`
+//     exceeding `kMaxGridCells`), so the window/benchmark skips it cleanly!
+// ============================================================================
+
 #include "thesis/core/Registry.h"
 #include "thesis/gpu/ComputeKernel.h"
 #include "thesis/tracing/GpuScene.h"

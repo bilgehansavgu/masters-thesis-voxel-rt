@@ -1,3 +1,40 @@
+// ============================================================================
+// READING ORDER: FILE 31F (after trace_pipeline.slang)
+// ============================================================================
+// PURPOSE:
+// Entry points for BOTH Shader Execution Reordering (SER) tracers using
+// `VK_NV_ray_tracing_invocation_reorder` (`HitObject` + `ReorderThread`).
+//
+// WHY TWO SEPARATE ENTRY POINTS IN THIS FILE?
+//   1. `reorderAfterHit()` (`hardware_pipeline_reorder_hit` — THE CONTROL):
+//      - `HitObject.TraceRay(...)` runs the full BVH walk + `intersectBrick`
+//        WITHOUT yet invoking `closestHit` or `miss`, returning a `HitObject`.
+//      - `ReorderThread(hitObject)` regroups lanes by hit/miss shader state.
+//      - `HitObject.Invoke(...)` then runs `closestHit`/`miss`.
+//      Since brick traversal already finished before `ReorderThread`, this
+//      measures SER's overhead + post-hit coherence gain alone.
+//
+//   2. `reorderBeforeBrickTest()` (`hardware_pipeline_reorder_box` — THE CORE
+//      THESIS SER IDEA):
+//      Why do rays diverge during voxel brick tracing? Neighboring rays in a
+//      warp may hit DIFFERENT bricks (random memory fetches) or take wildly
+//      different DDA step counts inside bricks!
+//      Here we split traversal into a loop of **find box -> regroup -> test**:
+//        (a) `HitObject.TraceRay` with `intersectBox` finds ONLY the nearest
+//            AABB ahead of `start`, returning `primitive` (brick ID) and
+//            `BoxExit` (`exit.t`).
+//        (b) `ReorderThread(box, primitive, kHintBits)` hands the brick ID as
+//            a 16-bit coherence hint to the GPU's SER hardware! The hardware
+//            shuffles threads across warps so rays entering the SAME brick run
+//            together in lockstep!
+//        (c) `closest.test(ray, primitive)` then executes the brick DDA right
+//            inside `rayGeneration` with improved cache & branch coherence!
+//        (d) `start = exit.t;` — if the ray HIT a voxel inside this brick,
+//            `closest.t <= exit.t`, so `while (start < closest.t)` exits right
+//            away! If the ray MISSED inside this brick (empty corner), the
+//            loop resumes tracing strictly past `exit.t` for the next box!
+// ============================================================================
+
 // Hardware pipeline tracers with shader execution reordering (SER,
 // VK_NV_ray_tracing_invocation_reorder): the GPU may regroup the rays of a launch between
 // shaders, so threads that run next to each other do similar work. Two ray generation shaders,

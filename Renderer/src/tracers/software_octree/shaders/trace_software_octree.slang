@@ -1,3 +1,35 @@
+// ============================================================================
+// READING ORDER: FILE 28E (after OctreeTracer.cpp)
+// ============================================================================
+// PURPOSE:
+// GPU compute shader implementing hierarchical empty-space skipping over the
+// sparse octree — with a clever **10-entry register tile stack + XOR ancestor
+// jump** improvement over Reichl et al. (2012)!
+//
+// WALK THROUGH THE 4-STEP LOOP BELOW:
+//   Step 1 (Descend): Starting from `(tile, level)`, drop down into the
+//     octant containing `cell`, recording `tiles[level] = tile` in a tiny
+//     10-uint register array (40 bytes — zero VRAM stack traffic!). Stop as
+//     soon as we hit `EMPTY`, `SINGLE`, or `LIST`.
+//   Step 2 (Test): If `SINGLE` or `LIST`, intersect the leaf's primitive(s)
+//     via `closest.test(ray, prim)`.
+//   Step 3 (Exit the current cube): A node at `level` spans `size = 1 << level`
+//     cells! Compute its world-space box `[lo, hi]` using `nodeMin = cell & ~(size - 1)`
+//     (fast bitmask alignment) and find the nearest of its 3 exit planes (`tLeave`).
+//     - If `closest.t <= tLeave`, we found the guaranteed closest hit -> BREAK!
+//     - Otherwise jump straight across the entire `size^3` cube in ONE step to
+//       the neighbor cell `next` just across `leaveAxis`!
+//   Step 4 (LCA jump — the coolest bit trick in this shader!):
+//     Which ancestor octree level is the Lowest Common Ancestor (LCA) that
+//     contains both `cell` and `next`?
+//     Any bit position where `cell` and `next` DIFFER must be below the LCA,
+//     so the highest differing bit across X, Y, Z:
+//       `level = firstbithigh((cell.x ^ next.x) | (cell.y ^ next.y) | (cell.z ^ next.z))`
+//     names the EXACT level whose tile `tiles[level]` we already saved on the
+//     way down! We resume straight from `tiles[level]` without climbing back
+//     to the root (saving ~50%+ of node fetches vs. root-restart octrees!).
+// ============================================================================
+
 // Octree tracer: our own search structure, a sparse octree, walked in a compute shader.
 //
 // The octree stands on a cube of 2^depth cells along each side (Octree.h, OctreeShared.h).

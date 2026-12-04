@@ -1,7 +1,25 @@
-// The closest hit that one ray has found so far. Every tracer that searches uses it, so all of
-// them treat a candidate primitive the same way and read the attributes of the hit exactly once.
+// ============================================================================
+// READING ORDER: FILE 20
+// ============================================================================
+// PURPOSE:
+// Tracks the closest hit found so far for one ray (`ClosestHit`), unifying how
+// EVERY searching tracer (software grid/octree/BVH, hardware RayQuery, and
+// hardware RT pipelines) invokes the active primitive kind (`import primitive;`).
 //
-// `primitive` resolves to shaders/primitives/<kind>/, so this module is compiled per kind too.
+// THREE DESIGN PATTERNS HERE:
+// 1. Ray Shortening (`shortened.tMax = t`):
+//    Every `closest.test(ray, primitiveId)` passes a ray truncated to the closest
+//    hit distance `t` found so far, so `intersectBrick` exits immediately past `t`!
+// 2. Deferred Attribute Fetch (`closest.finish()`):
+//    During search, `test()` only stores `PrimitiveHit` (`t`, `face`, `detail`).
+//    Only ONCE, after the entire scene search ends, does `finish()` call
+//    `primitiveAttributes()` to fetch and pack the winning voxel's normal!
+// 3. Multi-Stage RT Pipeline Constructors (`resume()` and `found()`):
+//    Compute tracers call `ClosestHit.none(ray, rayIndex)`. Ray tracing pipeline
+//    intersection shaders call `ClosestHit.resume(...)` (resuming `WorkCounter`
+//    from `gRayWork`), and closest-hit shaders call `ClosestHit.found(...)` before
+//    `finish()`!
+// ============================================================================
 
 import types;
 import work;

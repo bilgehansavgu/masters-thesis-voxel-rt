@@ -2,6 +2,32 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 4
+// ============================================================================
+// PURPOSE:
+// The generic plugin factory (`core::Registry<Interface, Args...>`) powering
+// both the Tracer Socket (`TracerRegistry`) and Encoding Socket (`EncodingRegistry`).
+//
+// WHY THIS EXISTS (Open-Closed Principle in `ARCHITECTURE.md` §1.3 & §1.5):
+// Callers never `#include` a concrete tracer or encoding header and never write
+// `if (name == ...)`. Instead, CMake (`cmake/ThesisPlugins.cmake`) scans every
+// plugin folder's `thesis_register_plugin(...)` call and generates a function
+// that calls `registry.add("name", "description", factoryLambda, Pick::Default)`.
+//
+// C++20 SYNTAX NOTES:
+// - `template <typename Interface, typename... Args>`: Variadic class template!
+//   `Args...` is a "parameter pack" representing zero or more constructor
+//   arguments forwarded to the factory (`IEncoding` takes 0 args; `ITracer`
+//   takes `const TracerEnvironment&`).
+// - `std::unique_ptr<Interface>`: Heap-allocated polymorphic object with sole
+//   ownership — automatically `delete`d when it goes out of scope (RAII).
+// - `std::forward<Args>(args)...`: Perfect forwarding — passes lvalues/rvalues
+//   to `entry->factory` without unnecessary copies.
+// - `[[nodiscard]]`: Compiler warning (treated as error here!) if a caller
+//   forgets to use the returned value.
+// ============================================================================
+
 #include <algorithm>
 #include <functional>
 #include <memory>

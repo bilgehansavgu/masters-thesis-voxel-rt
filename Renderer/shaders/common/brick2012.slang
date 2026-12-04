@@ -1,17 +1,48 @@
-// The brick test of the 2012 format (Reichl et al. 2012, section 4.1), shared by every bit layout
-// of that format. Encoder: src/encodings/brick2012. Bits: thesis/shared/Brick2012.h.
+// ============================================================================
+// READING ORDER: FILE 22A (CORE THESIS SHADER — 2012 Brick & Mipmap DDA Walk!)
+// ============================================================================
+// PURPOSE:
+// Implements the ray-brick intersection and deferred normal lookup of Reichl et al.
+// (2012, Section 4.1), parameterized at compile time by TWO Slang interfaces:
+//   - `L : IBrickLayout` — `InlineLayout` (File 22B) or `SplitLayout` (File 22C)
+//   - `M : IBrickMipmap` — `NoMipmap` (below) or `StoredMipmap` (File 22D)
+// Because Slang specializes generics at compile time, `NoMipmap` produces ZERO
+// mipmap instructions or branches in the non-mip shaders!
 //
-// One primitive is one brick: N x N x N voxels, stored as a primary grid of N x N cells. A cell
-// stands for one column of voxels along the primary axis of the brick. The test walks the ray
-// across the primary grid, front to back (a DDA). In each cell it tests the ray against the
-// filled voxels of that column. A filled voxel is a solid cube. A run (a row of filled voxels
-// in one column) is one box, so it takes one test. With a min/max mipmap the walk skips whole
-// squares of cells that the ray passes above or below.
-//
-// A bit layout only decides where the bits are. It provides the four functions of IBrickLayout
-// (brick2012_inline.slang, brick2012_split.slang). A mipmap provides the two functions of
-// IBrickMipmap (NoMipmap below, StoredMipmap in brick2012_mipmap.slang). The walk below is the
-// same for all of them.
+// ----------------------------------------------------------------------------
+// HOW THE UNIFIED 2D DDA + HIERARCHICAL MIPMAP SKIPPING WORKS (`intersectBrick`)
+// ----------------------------------------------------------------------------
+// 1. Brick-Local Voxel Space (lines 216-229):
+//    Shifts `ray.origin` relative to `brickOrigin` and divides both `origin` and
+//    `direction` by `voxelSize` so 1 voxel = 1x1x1 unit cube (keeping `t` in world
+//    units!). Clips the ray to `gPrimitiveBounds[primitiveId]` — which is EITHER
+//    the tight box of the whole brick OR the tight box of ONE sub-brick leaf when
+//    `leafSize < N`! That single line makes leaf boxes work automatically!
+// 2. Watertight Height-Interval Test (`ColumnPass::passesBy` & `meets`):
+//    Over `[tIn, tOut]`, the ray's height along primary axis `axisW` sweeps from
+//    `wIn` to `wOut`. A vertical voxel span `[bottom, top]` (either a single
+//    HEIGHT voxel, a POINTER run, OR a coarse `2^L x 2^L` mipmap square's
+//    `[lowest, highest + 1]`!) is missed iff `max(wIn, wOut) < bottom || min(wIn, wOut) > top`.
+//    Because neighbor cells compute `wIn`/`wOut` at the exact same border `t`,
+//    rays can NEVER slip through cracks between columns!
+// 3. Coarse-to-Fine Mipmap Descent & Ascent (lines 301-420):
+//    - At `level > 0`, reads the `2^L x 2^L` square's `[lowest, highest]` from
+//      `M.cell(...)`. If `passesBy(lowest, highest + 1.0)` is true, the ray skips
+//      ALL `2^L x 2^L` columns in ONE leap! Otherwise `level -= 1` zooms in.
+//    - When leaving a square across axis `k` (from `cell[k]` to `next[k]`):
+//      * If `level > 0`, the two short `crossesBefore` loops compute the exact
+//        entry column `next[j]` along the perpendicular axis `j` with the SAME
+//        border-crossing math (`GridRay::crossing`) as the plain 1x1 DDA, ensuring
+//        mipmap-on and mipmap-off agree on hits!
+//      * **Bit Trick for Ascending Up the Hierarchy (line 414)**:
+//        `level = min(uint(firstbithigh(uint(cell[k] ^ next[k]))), topLevel);`
+//        Why XOR + `firstbithigh`?! Suppose you step from cell `3 (0011)` to
+//        `4 (0100)`: `3 ^ 4 = 0111`, whose highest set bit is bit `2` -> `2^2 = 4`,
+//        meaning border `4` is the start of a fresh aligned `4 x 4` (level 2) square!
+//        Stepping from `4 (0100)` to `5 (0101)` gives `4 ^ 5 = 0001` -> bit `0`
+//        (level 0 = stay at 1x1)! One single GPU instruction automatically picks the
+//        largest aligned mipmap square starting at the newly crossed border!
+// ============================================================================
 
 import types;
 import work;

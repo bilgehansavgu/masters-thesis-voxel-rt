@@ -2,6 +2,18 @@
 
 // Side: CPU
 
+// ============================================================================
+// READING ORDER: FILE 15A (after Brick2012.h, before Brick2012Encoding.cpp)
+// ============================================================================
+// PURPOSE:
+// CPU mirrors of the two GPU metadata buffers for the 2012 brick format:
+//   - `BrickModelHeader` (48 bytes, binding 9): model grid constants + `mipmapLevels`
+//   - `BrickRecord` (16 bytes, binding 10): one record per PRIMITIVE (brick or leaf),
+//     storing packed `(brickX, brickY, brickZ, primaryAxis)` + base offsets into
+//     `cells`, `indirection`, and `attributes`.
+// Verified field-by-field against `shaders/common/brick2012.slang` by `TestShaderLayouts`.
+// ============================================================================
+
 #include <glm/vec3.hpp>
 
 #include <cstdint>

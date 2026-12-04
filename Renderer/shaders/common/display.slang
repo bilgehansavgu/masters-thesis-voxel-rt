@@ -1,9 +1,9 @@
 // ============================================================================
-// READING ORDER: FILE 33A (after camera_rays.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
-// Tiny shared display-output helper imported by both `shade.slang` (FILE 33B)
-// and `shade_work.slang` (FILE 33C):
+// Tiny shared display-output helper imported by both `shade.slang`
+// and `shade_work.slang` (#36):
 //   - `backgroundColor(v)`: smooth vertical sky gradient for missed rays.
 //   - `toDisplay(color)`: clamps to [0, 1] and applies gamma encoding
 //     (`pow(color, 1 / 2.2)`) before writing to the RGBA8 storage texture.

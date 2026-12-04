@@ -3,7 +3,7 @@
 // Side: GPU
 
 // ============================================================================
-// READING ORDER: FILE 37D (after ComputeKernel.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // The Ray Tracing Pipeline (`VK_KHR_ray_tracing_pipeline`) counterpart to

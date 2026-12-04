@@ -1,6 +1,6 @@
 /* Side: Shared */
 /* ============================================================================
- * READING ORDER: FILE 30A (after trace_software_bvh.slang)
+ * OPTIONAL REFERENCE (outside the 38-file core reading order)
  * ============================================================================
  * PURPOSE:
  * Shared descriptor binding number for the inline Vulkan RayQuery tracer

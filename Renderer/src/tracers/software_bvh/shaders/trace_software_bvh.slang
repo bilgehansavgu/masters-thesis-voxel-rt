@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 29E (after BvhTracer.cpp)
+// READING ORDER: 28 / 38  (Prev: Bvh.cpp -> Next: BoxBvh.h)
 // ============================================================================
 // PURPOSE:
 // GPU compute shader implementing classic **near-child-first ordered stack
@@ -7,7 +7,7 @@
 //
 // STUDY THESE 3 CLASSIC GPU BVH OPTIMIZATIONS IN THE LOOP BELOW:
 //   1. **Precomputed `inverseDirection = safeInverse(ray.direction)`**:
-//      Replacing division with multiplication in `boxEntry` (FILE 19A) turns
+//      Replacing division with multiplication in `boxEntry` (#14) turns
 //      every child AABB slab test into 6 fused multiply-adds (FMAs).
 //   2. **Near-child-first descent (`firstIsNearer = entryFirst <= entrySecond`)**:
 //      When a ray hits BOTH children, we immediately descend into the nearer
@@ -21,7 +21,7 @@
 //      farther subtree completely WITHOUT even re-reading its `BvhNode` from
 //      VRAM!
 //
-// COMPARE WITH `software_octree` (FILE 28E):
+// COMPARE WITH `software_octree` (#26):
 //   - Octree visits disjoint space-partitioning cubes strictly front-to-back
 //     with tiny 4-byte nodes, so a hit inside a cube terminates immediately —
 //     but its boxes are axis-aligned powers of two, looser around bricks.

@@ -1,13 +1,13 @@
 // ============================================================================
-// READING ORDER: FILE 32 (after trace_pipeline_reorder.slang)
+// READING ORDER: 35 / 38  (Prev: trace_pipeline_reorder.slang -> Next: shade_work.slang)
 // ============================================================================
 // PURPOSE:
 // Stage 1 of every rendered frame: turns the pinhole camera basis vectors
-// (`Camera::frame()`, FILE 5A/5B) into a 1D list of primary rays (`gRays`).
+// (`Camera::frame()`) into a 1D list of primary rays (`gRays`).
 //
 // KEY THESIS DETAIL — `THESIS_RAY_INDEX(rayOrder, x, y, width, height)`:
 // Notice line 39 does NOT just write `gRays[y * width + x]`!
-// Instead it uses the shared macro from `RayOrder.h` (FILE 1C):
+// Instead it uses the shared macro from `RayOrder.h` (#2):
 //   - Row-major order: 32 threads in a warp trace a thin 32x1 horizontal strip
 //     across the screen.
 //   - Tiled (8x4) order: 32 threads in a warp trace a compact 8x4 pixel tile!

@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 29B (after BvhShared.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // CPU data structure for a compact 32-byte Binary BVH node (`BvhNode`) and the

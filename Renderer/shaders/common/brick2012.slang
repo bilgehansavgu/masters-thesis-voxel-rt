@@ -1,11 +1,11 @@
 // ============================================================================
-// READING ORDER: FILE 22A (CORE THESIS SHADER — 2012 Brick & Mipmap DDA Walk!)
+// READING ORDER: 16 / 38  (Prev: closest.slang -> Next: brick2012_inline.slang)
 // ============================================================================
 // PURPOSE:
 // Implements the ray-brick intersection and deferred normal lookup of Reichl et al.
 // (2012, Section 4.1), parameterized at compile time by TWO Slang interfaces:
-//   - `L : IBrickLayout` — `InlineLayout` (File 22B) or `SplitLayout` (File 22C)
-//   - `M : IBrickMipmap` — `NoMipmap` (below) or `StoredMipmap` (File 22D)
+//   - `L : IBrickLayout` — `InlineLayout` (#17) or `SplitLayout` (#18)
+//   - `M : IBrickMipmap` — `NoMipmap` (below) or `StoredMipmap` (#19)
 // Because Slang specializes generics at compile time, `NoMipmap` produces ZERO
 // mipmap instructions or branches in the non-mip shaders!
 //

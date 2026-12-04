@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 28E (after OctreeTracer.cpp)
+// READING ORDER: 26 / 38  (Prev: Octree.cpp -> Next: Bvh.cpp)
 // ============================================================================
 // PURPOSE:
 // GPU compute shader implementing hierarchical empty-space skipping over the

@@ -3,7 +3,7 @@
 // Side: GPU
 
 // ============================================================================
-// READING ORDER: FILE 25F (with TracePipelines.h as File 25G)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Shared compute-shader launcher used by every compute-based tracer (`null`,

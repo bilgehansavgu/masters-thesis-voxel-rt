@@ -3,7 +3,7 @@
 // Side: GPU
 
 // ============================================================================
-// READING ORDER: FILE 25G (after TraceKernels.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // The Ray Tracing Pipeline counterpart to `TraceKernels`, used by the

@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 27E (after GridTracer.cpp)
+// READING ORDER: 24 / 38  (Prev: UniformGrid.cpp -> Next: Octree.cpp)
 // ============================================================================
 // PURPOSE:
 // GPU compute shader implementing 3D DDA (Amanatides & Woo, 1987: "A Fast
@@ -25,7 +25,7 @@
 // primitive in the NEXT cell might still be closer! Stopping only once
 // `closest.t <= tLeave` guarantees we never miss a closer hit in a later cell.
 //
-// COMPARE THIS TO `brick2012.slang` (FILE 22A):
+// COMPARE THIS TO `brick2012.slang` (#16):
 // The exact same 3D DDA algorithm is used at TWO scales in this thesis:
 //   - Outer level (here): stepping across macro cells (bricks) in the scene.
 //   - Inner level (`brick2012.slang`): stepping across 8x8x8 micro voxels

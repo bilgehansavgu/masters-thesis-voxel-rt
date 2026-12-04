@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 8
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Defines the canonical, uncompressed sparse voxel representation (`VoxelModel`)

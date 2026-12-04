@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 36 (after Benchmark.cpp)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Top-level entry point of the `renderer` executable. Notice how thin `main()`

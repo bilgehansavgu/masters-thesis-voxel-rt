@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 2B (read alongside shaders/common/types.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // C++ CPU-side mirrors of the GPU structs in `shaders/common/types.slang`

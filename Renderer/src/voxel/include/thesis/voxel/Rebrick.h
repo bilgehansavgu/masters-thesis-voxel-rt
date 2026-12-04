@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 10A (with Rebrick.cpp as File 10B)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Repacks a loaded `VoxelModel` between brick sizes (8^3, 16^3, or 32^3) right

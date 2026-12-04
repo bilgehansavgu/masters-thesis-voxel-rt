@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 28B (after OctreeShared.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // CPU representation of the flat tile-based Sparse Octree.

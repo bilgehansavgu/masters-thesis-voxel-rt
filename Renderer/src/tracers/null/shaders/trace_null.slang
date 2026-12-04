@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 26B (after NullTracer.cpp)
+// READING ORDER: 22 / 38  (Prev: Tracer.h -> Next: UniformGrid.cpp)
 // ============================================================================
 // PURPOSE:
 // The simplest possible compute shader in the renderer — 1D dispatch with 64

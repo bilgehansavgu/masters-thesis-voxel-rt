@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 23C (wires InlineLayout + StoredMipmap into brick2012.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // Primitive kind "brick2012_inline_mip": 32-bit inline cells + 2D min/max
 // height mipmap skipping (`StoredMipmap`).

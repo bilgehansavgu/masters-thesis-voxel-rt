@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 28C (after Octree.h)
+// READING ORDER: 25 / 38  (Prev: trace_software_grid.slang -> Next: trace_software_octree.slang)
 // ============================================================================
 // PURPOSE:
 // Builds the sparse octree on the CPU using **3D Morton codes (Z-order curve)**.

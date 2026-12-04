@@ -3,7 +3,7 @@
 // Side: GPU
 
 // ============================================================================
-// READING ORDER: FILE 25A (Part 4: The Tracer Socket & All 8 Tracers)
+// READING ORDER: 21 / 38  (Prev: bitmask/primitive.slang -> Next: trace_null.slang)
 // ============================================================================
 // PURPOSE:
 // Defines `ITracer` — THE central C++ extension point of the entire thesis!

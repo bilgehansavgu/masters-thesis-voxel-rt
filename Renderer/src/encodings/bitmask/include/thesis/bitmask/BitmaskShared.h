@@ -1,6 +1,6 @@
 /* Side: Shared */
 /* ============================================================================
- * READING ORDER: FILE 16A (Uncompressed Bitmask Baseline Encoding)
+ * OPTIONAL REFERENCE (outside the 38-file core reading order)
  * ============================================================================
  * PURPOSE:
  * Shared bit layout and descriptor bindings (slots 9..13) for the `bitmask`

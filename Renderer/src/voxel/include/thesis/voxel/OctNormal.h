@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 7A (read with OctNormal.cpp as 7B and normals.slang as 7C)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Compresses a 3D unit surface normal (`glm::vec3`, 12 bytes = 96 bits) into a

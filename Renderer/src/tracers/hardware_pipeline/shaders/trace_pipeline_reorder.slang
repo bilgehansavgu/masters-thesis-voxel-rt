@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 31F (after trace_pipeline.slang)
+// READING ORDER: 34 / 38  (Prev: trace_pipeline.slang -> Next: camera_rays.slang)
 // ============================================================================
 // PURPOSE:
 // Entry points for BOTH Shader Execution Reordering (SER) tracers using

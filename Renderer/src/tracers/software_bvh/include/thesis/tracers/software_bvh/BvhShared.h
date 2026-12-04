@@ -1,6 +1,6 @@
 /* Side: Shared */
 /* ============================================================================
- * READING ORDER: FILE 29A (after trace_software_octree.slang)
+ * OPTIONAL REFERENCE (outside the 38-file core reading order)
  * ============================================================================
  * PURPOSE:
  * Shared descriptor binding and stack constants for the Software Binary BVH

@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 13A (with ColumnBrick.cpp as File 13B)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Converts a 3D N x N x N `VoxelBrick` into the 2D N x N primary-grid column

@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 18 (Part 3: GPU Brick Traversal, Mipmaps & Work Counters)
+// READING ORDER: 13 / 38  (Prev: BitmaskEncoding.cpp -> Next: aabb.slang)
 // ============================================================================
 // PURPOSE:
 // Implements `WorkCounter`, the zero-overhead GPU telemetry & single-ray logging

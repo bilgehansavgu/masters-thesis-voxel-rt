@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 27C (after UniformGrid.h)
+// READING ORDER: 23 / 38  (Prev: trace_null.slang -> Next: trace_software_grid.slang)
 // ============================================================================
 // PURPOSE:
 // Builds the CSR `UniformGrid` in O(N_cells + N_overlaps) time using a classic

@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 25D (after GpuScene.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Shared 3D regular grid framing (`origin`, `cellSize`, `size`) used by BOTH

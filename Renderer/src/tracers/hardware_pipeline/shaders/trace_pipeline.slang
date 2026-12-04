@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 31E (after pipeline_stages.slang)
+// READING ORDER: 33 / 38  (Prev: pipeline_stages.slang -> Next: trace_pipeline_reorder.slang)
 // ============================================================================
 // PURPOSE:
 // Entry points for the plain `hardware_pipeline` tracer (standard Vulkan
@@ -15,7 +15,7 @@
 //      `closestHit` decodes the winning normal once into `payload.hit`.
 //   4. Back in `rayGeneration`: `endRay()` writes `payload.hit` to `gHits`.
 //
-// Compare this 4-stage pipeline against `trace_hardware.slang` (FILE 30C) —
+// Compare this 4-stage pipeline against `trace_hardware.slang` (#30) —
 // same RT cores, same BVH, same brick test, purely comparing multi-stage
 // `vkCmdTraceRaysKHR` scheduling vs. inline compute `RayQuery`!
 // ============================================================================

@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 7C (GPU mirror of OctNormal.cpp)
+// READING ORDER: 4 / 38  (Prev: OctNormal.cpp -> Next: Voxelizer.cpp)
 // ============================================================================
 // PURPOSE:
 // Unpacks a 16-bit octahedral normal (`bits 0..7 = x`, `bits 8..15 = y`) back

@@ -1,6 +1,6 @@
 /* Side: Shared */
 /* ============================================================================
- * READING ORDER: FILE 1A (Part 1: Architecture & Shared CPU/GPU Contracts)
+ * OPTIONAL REFERENCE (outside the 38-file core reading order)
  * ============================================================================
  * PURPOSE:
  * The single source of truth for Vulkan Descriptor Binding slots (numbered

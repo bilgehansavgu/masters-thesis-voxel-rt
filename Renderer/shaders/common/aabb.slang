@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 19A (with bounds.slang as File 19B)
+// READING ORDER: 14 / 38  (Prev: work.slang -> Next: closest.slang)
 // ============================================================================
 // PURPOSE:
 // Ray vs. Axis-Aligned Bounding Box (AABB) Slab Tests shared by all tracers and

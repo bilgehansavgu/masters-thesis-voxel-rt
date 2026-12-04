@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 22B (after brick2012.slang)
+// READING ORDER: 17 / 38  (Prev: brick2012.slang -> Next: brick2012_split.slang)
 // ============================================================================
 // PURPOSE:
 // `InlineLayout : IBrickLayout` — tells `brick2012.slang` how to unpack the

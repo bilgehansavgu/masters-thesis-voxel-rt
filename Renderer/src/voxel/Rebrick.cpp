@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 10B (after Rebrick.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Implements fast parallel splitting (`from > to`, e.g., 32^3 -> 8^3) and

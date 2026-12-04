@@ -1,6 +1,6 @@
 /* Side: Shared */
 /* ============================================================================
- * READING ORDER: FILE 31A (after trace_hardware.slang)
+ * OPTIONAL REFERENCE (outside the 38-file core reading order)
  * ============================================================================
  * PURPOSE:
  * Shared descriptor binding for the 3 Vulkan Ray Tracing Pipeline tracers

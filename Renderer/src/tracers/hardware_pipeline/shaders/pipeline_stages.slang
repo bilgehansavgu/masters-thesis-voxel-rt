@@ -1,9 +1,9 @@
 // ============================================================================
-// READING ORDER: FILE 31D (after HardwarePipelineTracer.cpp)
+// READING ORDER: 32 / 38  (Prev: HardwarePipelineTracer.cpp -> Next: trace_pipeline.slang)
 // ============================================================================
 // PURPOSE:
-// Shared helper module imported by both `trace_pipeline.slang` (FILE 31E) and
-// `trace_pipeline_reorder.slang` (FILE 31F). Implements the building blocks
+// Shared helper module imported by both `trace_pipeline.slang` (#33) and
+// `trace_pipeline_reorder.slang` (#34). Implements the building blocks
 // for every stage of a Vulkan Ray Tracing Pipeline:
 //
 //   - `Payload`: tiny 16-byte `Hit` struct passed between RayGen, ClosestHit,

@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 29D (after Bvh.cpp)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // The `software_bvh` tracer plugin. Downloads primitive bounds, runs

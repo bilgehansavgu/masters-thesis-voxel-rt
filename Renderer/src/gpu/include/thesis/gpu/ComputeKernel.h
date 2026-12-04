@@ -3,7 +3,7 @@
 // Side: GPU
 
 // ============================================================================
-// READING ORDER: FILE 37C (after Barriers.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // RAII wrapper for a Vulkan compute pipeline (`VkPipeline`) + descriptor

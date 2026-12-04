@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 35 (after FramePipeline.cpp)
+// READING ORDER: 38 / 38  (Prev: FramePipeline.cpp -> End of reading order)
 // ============================================================================
 // PURPOSE:
 // The thesis's reproducible GPU benchmarking engine! Read this carefully —

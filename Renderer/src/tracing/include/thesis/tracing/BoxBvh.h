@@ -3,7 +3,7 @@
 // Side: GPU
 
 // ============================================================================
-// READING ORDER: FILE 25E (after GridFrame.h)
+// READING ORDER: 29 / 38  (Prev: trace_software_bvh.slang -> Next: trace_hardware.slang)
 // ============================================================================
 // PURPOSE:
 // Shared Vulkan Hardware BVH builder (BLAS over `GpuScene::primitiveBounds`

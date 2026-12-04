@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 30C (after HardwareTracer.cpp)
+// READING ORDER: 30 / 38  (Prev: BoxBvh.h -> Next: HardwarePipelineTracer.cpp)
 // ============================================================================
 // PURPOSE:
 // The entire inline Hardware RT compute shader — look how shockingly concise

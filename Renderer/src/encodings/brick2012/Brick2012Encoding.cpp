@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 15B (after BrickBuffers.h)
+// READING ORDER: 10 / 38  (Prev: BrickBuffers.h -> Next: BitmaskBuffers.h)
 // ============================================================================
 // PURPOSE:
 // Implements all 4 variants of the Reichl et al. (2012) brick encoding:

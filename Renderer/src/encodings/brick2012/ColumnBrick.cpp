@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 13B (after ColumnBrick.h)
+// READING ORDER: 8 / 38  (Prev: Brick2012.h -> Next: BrickBuffers.h)
 // ============================================================================
 // PURPOSE:
 // Implements `choosePrimaryAxis` (sums `|nx|, |ny|, |nz|` of all brick normals

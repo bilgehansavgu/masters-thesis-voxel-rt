@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 33D (after shade_work.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // CPU-side catalog of all 13 visualization modes (`ShadingMode` 0..12) plus

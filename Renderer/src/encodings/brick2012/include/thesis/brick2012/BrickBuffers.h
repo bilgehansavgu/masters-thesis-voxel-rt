@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 15A (after Brick2012.h, before Brick2012Encoding.cpp)
+// READING ORDER: 9 / 38  (Prev: ColumnBrick.cpp -> Next: Brick2012Encoding.cpp)
 // ============================================================================
 // PURPOSE:
 // CPU mirrors of the two GPU metadata buffers for the 2012 brick format:

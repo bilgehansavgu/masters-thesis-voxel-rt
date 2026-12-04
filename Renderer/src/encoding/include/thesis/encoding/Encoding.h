@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 12 (THE ENCODING SOCKET)
+// READING ORDER: 6 / 38  (Prev: Voxelizer.cpp -> Next: Brick2012.h)
 // ============================================================================
 // PURPOSE:
 // Defines the central contract (`IEncoding`) that turns a `VoxelModel` into

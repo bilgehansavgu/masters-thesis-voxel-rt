@@ -1,6 +1,6 @@
 /* Side: Shared */
 /* ============================================================================
- * READING ORDER: FILE 14 (Bit Layout of the 2012 Brick Format + Min/Max Mipmap)
+ * READING ORDER: 7 / 38  (Prev: Encoding.h -> Next: ColumnBrick.cpp)
  * ============================================================================
  * PURPOSE:
  * The ONLY place where the bit masks, bit shifts, and descriptor bindings

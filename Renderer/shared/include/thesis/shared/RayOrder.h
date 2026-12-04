@@ -1,6 +1,6 @@
 /* Side: Shared */
 /* ============================================================================
- * READING ORDER: FILE 1C (after Hit.h)
+ * READING ORDER: 2 / 38  (Prev: types.slang -> Next: OctNormal.cpp)
  * ============================================================================
  * PURPOSE:
  * Maps 2D image pixel `(x, y)` to its 1D index in the flat `gRays` and `gHits`

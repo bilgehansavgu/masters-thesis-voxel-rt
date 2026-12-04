@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 21 (THE TWO-STAGE PRIMITIVE CONTRACT)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // Primitive kind "box": every primitive is a solid axis-aligned box.
 //

@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 23A (wires InlineLayout + NoMipmap into brick2012.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // Primitive kind "brick2012_inline": 32-bit inline cells, plain 1x1 column DDA
 // (`NoMipmap` strips all mipmap code at compile time!).

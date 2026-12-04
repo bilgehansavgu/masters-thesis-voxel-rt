@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 24 (End of Part 3: Uncompressed Bitmask Baseline Shader)
+// READING ORDER: 20 / 38  (Prev: brick2012_mipmap.slang -> Next: Tracer.h)
 // ============================================================================
 // PURPOSE:
 // Implements the primitive contract (`intersectPrimitive` + `primitiveAttributes`)

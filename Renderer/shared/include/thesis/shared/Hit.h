@@ -1,6 +1,6 @@
 /* Side: Shared */
 /* ============================================================================
- * READING ORDER: FILE 1B (after Bindings.h)
+ * OPTIONAL REFERENCE (outside the 38-file core reading order)
  * ============================================================================
  * PURPOSE:
  * Shared C++ / Slang bit definitions for `Hit.attributes` and `RayWork.hitCell`.

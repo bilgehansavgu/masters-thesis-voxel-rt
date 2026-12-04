@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 16C (after BitmaskBuffers.h)
+// READING ORDER: 12 / 38  (Prev: BitmaskBuffers.h -> Next: work.slang)
 // ============================================================================
 // PURPOSE:
 // Implements `IEncoding` for the uncompressed `bitmask` baseline.

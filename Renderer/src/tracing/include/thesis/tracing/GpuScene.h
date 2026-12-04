@@ -3,7 +3,7 @@
 // Side: GPU
 
 // ============================================================================
-// READING ORDER: FILE 25C (after RayBatch.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Uploads a `core::Scene` ONCE into GPU VRAM (`primitiveBounds` at binding 8 +

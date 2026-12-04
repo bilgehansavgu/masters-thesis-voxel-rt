@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 22D (after brick2012_split.slang)
+// READING ORDER: 19 / 38  (Prev: brick2012_split.slang -> Next: bitmask/primitive.slang)
 // ============================================================================
 // PURPOSE:
 // `StoredMipmap : IBrickMipmap` — reads 16-bit `[lowest, highest]` height bounds

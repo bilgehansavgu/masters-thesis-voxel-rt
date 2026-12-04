@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 23D (wires SplitLayout + StoredMipmap into brick2012.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // Primitive kind "brick2012_split_mip": 16-bit split cells + separate normals
 // + 2D min/max height mipmap skipping (`StoredMipmap`).

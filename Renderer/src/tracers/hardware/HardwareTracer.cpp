@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 30B (after HardwareShared.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // The flagship `hardware` tracer plugin (and the default tracer at startup!).
@@ -15,7 +15,7 @@
 //   - Same subgroup clock (`countsCycles() == true`!).
 //   - Zero Ray Tracing Pipeline / Shader Binding Table (SBT) call overhead.
 //   - The ONLY difference vs. `software_bvh` is that fixed-function **RT Cores**
-//     walk the GPU-built BLAS/TLAS (`tracing::BoxBvh`, FILE 25E) and hand us
+//     walk the GPU-built BLAS/TLAS (`tracing::BoxBvh`, #29) and hand us
 //     candidate primitive indices.
 //
 // Notice `countsStructureSteps() == false`: NVIDIA/AMD drivers keep the internal

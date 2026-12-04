@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 19B (after aabb.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Declares the shared `gPrimitiveBounds` storage buffer (Descriptor Set 0,

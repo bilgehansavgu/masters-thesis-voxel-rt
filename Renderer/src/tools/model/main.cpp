@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 17 (End of Part 2: Offline CLI Tool `thesis_model`)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Offline command-line tool (`thesis_model voxelize` and `thesis_model report`):

@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 27D (after UniformGrid.cpp)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // The `software_grid` tracer plugin. Connects the CPU `UniformGrid` builder to

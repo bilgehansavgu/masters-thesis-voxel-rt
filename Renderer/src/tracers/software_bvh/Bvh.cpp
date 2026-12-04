@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 29C (after Bvh.h)
+// READING ORDER: 27 / 38  (Prev: trace_software_octree.slang -> Next: trace_software_bvh.slang)
 // ============================================================================
 // PURPOSE:
 // Top-down **16-bin Surface Area Heuristic (SAH)** BVH builder (Wald 2007).

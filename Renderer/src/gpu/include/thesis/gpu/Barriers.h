@@ -3,7 +3,7 @@
 // Side: GPU
 
 // ============================================================================
-// READING ORDER: FILE 37B (after Buffer.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Explicit Vulkan Synchronization2 (`VK_KHR_synchronization2`) memory barriers.

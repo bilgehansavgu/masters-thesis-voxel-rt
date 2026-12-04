@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 33B (after display.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Stage 3 of every rendered frame (normal views 0..4): turns the 1D `gHits`

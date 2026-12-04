@@ -1,9 +1,9 @@
 // ============================================================================
-// READING ORDER: FILE 28D (after Octree.cpp)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // The `software_octree` tracer plugin. Follows the exact same plugin lifecycle
-// as `GridTracer` (FILE 27D): downloads bounds, builds `Octree` on CPU, uploads
+// as `GridTracer`: downloads bounds, builds `Octree` on CPU, uploads
 // `nodes_` and `items_` SSBOs, prepares timed & counting shaders via
 // `TraceKernels`, and reports structure memory + CPU build time.
 // ============================================================================

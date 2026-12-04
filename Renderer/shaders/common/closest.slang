@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 20
+// READING ORDER: 15 / 38  (Prev: aabb.slang -> Next: brick2012.slang)
 // ============================================================================
 // PURPOSE:
 // Tracks the closest hit found so far for one ray (`ClosestHit`), unifying how

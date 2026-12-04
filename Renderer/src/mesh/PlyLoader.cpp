@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 6B (after TriangleMesh.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Loads ASCII or binary (little/big-endian) `.ply` triangle meshes via `miniply`

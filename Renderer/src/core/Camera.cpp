@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 5B (after Camera.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Converts spherical orbit angles into an orthonormal pinhole camera basis

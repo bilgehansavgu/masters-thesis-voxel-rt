@@ -1,9 +1,9 @@
 // ============================================================================
-// READING ORDER: FILE 33C (after shade.slang)
+// READING ORDER: 36 / 38  (Prev: camera_rays.slang -> Next: FramePipeline.cpp)
 // ============================================================================
 // PURPOSE:
 // Diagnostic visualization shader (views 5..12): renders the per-ray `RayWork`
-// counters (`work.slang`, FILE 18) as perceptually uniform **Viridis** heatmaps
+// counters (`work.slang`, #13) as perceptually uniform **Viridis** heatmaps
 // or categorical maps — the tool used to visually diagnose WHY one tracer or
 // encoding is faster or slower than another!
 //

@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 34B (after FramePipeline.h)
+// READING ORDER: 37 / 38  (Prev: shade_work.slang -> Next: Benchmark.cpp)
 // ============================================================================
 // PURPOSE:
 // Implementation of `FramePipeline` — read `trace()` (lines 39-74) to see how

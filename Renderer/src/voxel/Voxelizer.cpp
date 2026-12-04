@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 9B (after Voxelizer.h)
+// READING ORDER: 5 / 38  (Prev: normals.slang -> Next: Encoding.h)
 // ============================================================================
 // PURPOSE:
 // Implements the two-stage parallel CPU voxelizer in double precision (`glm::dvec3`):

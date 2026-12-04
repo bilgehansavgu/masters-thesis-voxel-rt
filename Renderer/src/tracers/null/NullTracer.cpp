@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 26A (after TracePipelines.h)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // The "control experiment" baseline tracer (`null`). It does NOT search the

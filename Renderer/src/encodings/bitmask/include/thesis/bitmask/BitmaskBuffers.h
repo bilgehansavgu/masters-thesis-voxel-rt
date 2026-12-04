@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 16B (after BitmaskShared.h, before BitmaskEncoding.cpp)
+// READING ORDER: 11 / 38  (Prev: Brick2012Encoding.cpp -> Next: BitmaskEncoding.cpp)
 // ============================================================================
 // PURPOSE:
 // CPU mirrors of `BitmaskModelHeader` (48 B, binding 9) and `BitmaskBrickRecord`

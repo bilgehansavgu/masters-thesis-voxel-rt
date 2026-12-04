@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 7B (after OctNormal.h, before normals.slang as File 7C)
+// READING ORDER: 3 / 38  (Prev: RayOrder.h -> Next: normals.slang)
 // ============================================================================
 // PURPOSE:
 // CPU implementation of 16-bit octahedral normal encoding (`encodeNormal`) and

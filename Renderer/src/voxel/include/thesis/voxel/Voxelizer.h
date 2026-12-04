@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 9A (with Voxelizer.cpp as File 9B)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Converts a `TriangleMesh` into a sparse `VoxelModel`.

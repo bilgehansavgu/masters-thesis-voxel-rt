@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 2A (read alongside GpuTypes.h as File 2B)
+// READING ORDER: 1 / 38  (Start here -> Next: RayOrder.h)
 // ============================================================================
 // PURPOSE:
 // Defines every fundamental data structure exchanged between CPU (C++) and GPU

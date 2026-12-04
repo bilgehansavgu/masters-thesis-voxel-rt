@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 31C (after BoxOverlap.h)
+// READING ORDER: 31 / 38  (Prev: trace_hardware.slang -> Next: pipeline_stages.slang)
 // ============================================================================
 // PURPOSE:
 // One C++ plugin registering THREE closely-related thesis experiments using

@@ -3,7 +3,7 @@
 // Side: CPU
 
 // ============================================================================
-// READING ORDER: FILE 6A (Part 2: Offline Pipeline — Mesh -> Voxels -> Encodings)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // PURPOSE:
 // Defines `TriangleMesh`, the geometry input to the voxelizer.

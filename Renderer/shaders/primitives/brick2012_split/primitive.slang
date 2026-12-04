@@ -1,5 +1,5 @@
 // ============================================================================
-// READING ORDER: FILE 23B (wires SplitLayout + NoMipmap into brick2012.slang)
+// OPTIONAL REFERENCE (outside the 38-file core reading order)
 // ============================================================================
 // Primitive kind "brick2012_split": 16-bit split cells + separate `attributes`
 // buffer, plain 1x1 column DDA (`NoMipmap`).

@@ -235,7 +235,7 @@ void ControlPanel::selectNextLeafSize(int step)
 
 void ControlPanel::rayOrderChanged(std::uint32_t order)
 {
-    stopInspecting();
+    const std::optional<SavedInspection> saved = pauseInspection();
     facts_.rayOrder = order;
     wantedRayOrder_ = order;
     depthVersion_ = 0;
@@ -247,6 +247,7 @@ void ControlPanel::rayOrderChanged(std::uint32_t order)
     // Another order can be faster or slower: the old times belong to the old order.
     traceTimes_.assign(facts_.tracers.size(), {});
     traceMs_ = {};
+    resumeInspection(saved);
 }
 
 void ControlPanel::setVsync(bool on)
@@ -340,7 +341,7 @@ void ControlPanel::sceneRebuilt(PanelFacts facts)
 
 void ControlPanel::setFacts(PanelFacts facts)
 {
-    stopInspecting();
+    const std::optional<SavedInspection> saved = pauseInspection();
     const std::string previous = facts_.tracers.at(activeTracer_).name;
     const std::optional<std::string> previousSplit =
         splitTracer_ ? std::optional(facts_.tracers.at(*splitTracer_).name) : std::nullopt;
@@ -380,7 +381,10 @@ void ControlPanel::setFacts(PanelFacts facts)
     workSummary_.reset();
     workSummaryTime_ = {};
     rememberEncodingSize();
-    picking_ = std::exchange(pickAfterReload_, false);
+    if (std::exchange(pickAfterReload_, false))
+        picking_ = true;
+    else
+        resumeInspection(saved);
 }
 
 void ControlPanel::reportProblem(std::string message)
@@ -435,13 +439,10 @@ void ControlPanel::selectTracer(std::size_t index)
 {
     if (activeTracer_ == index || measuring())
         return;
-    const auto pixel = inspectedPixel_;
-    const auto observer = camera_;
-    const bool keepObserver = observing_;
     const auto previousTracer = activeTracer_;
     const auto previousWork = rayLogWork_;
     const bool complete = rayLog_ && !rayLog_->lostSteps;
-    stopInspecting();
+    const std::optional<SavedInspection> saved = pauseInspection();
     activeTracer_ = index;
     workSummary_.reset();
     workSummaryTime_ = {}; // the new tracer's summary with its first counted frame
@@ -453,15 +454,9 @@ void ControlPanel::selectTracer(std::size_t index)
                  " is off: " + reason);
         selectView(ShadingMode::Shaded);
     }
-    if (pixel && facts_.tracers.at(index).countsWork) {
-        inspectPixel(pixel->first, pixel->second);
-        if (keepObserver) {
-            // Capture the original ray first. Restore the observer once its GPU log arrives.
-            pendingObserver_ = observer;
-        }
-        if (complete)
-            comparison_ = std::pair{previousTracer, previousWork};
-    }
+    resumeInspection(saved);
+    if (inspectedPixel_ && complete)
+        comparison_ = std::pair{previousTracer, previousWork};
 }
 
 const char* ControlPanel::unavailableView(ShadingMode mode) const
@@ -767,6 +762,32 @@ void ControlPanel::inspectPixel(std::uint32_t x, std::uint32_t y)
         inspectedPixel_ = {x, y};
         rayLog_.reset();
         rayLogLines_.clear();
+    }
+}
+
+std::optional<ControlPanel::SavedInspection> ControlPanel::pauseInspection()
+{
+    if (!inspectedPixel_) {
+        stopInspecting();
+        return std::nullopt;
+    }
+    SavedInspection saved{*inspectedPixel_, std::nullopt};
+    if (pendingObserver_)
+        saved.observer = *pendingObserver_;
+    else if (observing_)
+        saved.observer = camera_;
+    stopInspecting();
+    return saved;
+}
+
+void ControlPanel::resumeInspection(const std::optional<SavedInspection>& saved)
+{
+    if (!saved || !facts_.tracers.at(activeTracer_).countsWork)
+        return;
+    inspectPixel(saved->pixel.first, saved->pixel.second);
+    if (saved->observer) {
+        // Capture the original ray first. Restore the observer once its GPU log arrives.
+        pendingObserver_ = *saved->observer;
     }
 }
 

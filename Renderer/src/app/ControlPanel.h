@@ -428,6 +428,8 @@ public:
     // drawn last (its camera has not moved since). The caller reads the hits and calls recordDepth().
     [[nodiscard]] bool wantsDepth() const;
     void recordDepth(DepthMap depth);
+    // True if the ray inspector has a recorded lesson for a picked pixel (for --self-test).
+    [[nodiscard]] bool hasInspectedRay() const { return inspectedPixel_.has_value() && lesson_.has_value(); }
     // True if the depth belongs to the camera of now (for --self-test).
     [[nodiscard]] bool depthIsCurrent() const { return depthVersion_ == cameraVersion_ && !depth_.distance.empty(); }
     // Where the image goes: the middle of the dock layout, in window pixels (Presenter::present).
@@ -474,6 +476,15 @@ private:
         bool countedWork = false;
         bool split = false; // a second tracer ran in the same frame: its time is not one tracer's
     };
+
+    // The picked pixel and observer camera, kept across a tracer, scene or ray-order change so the
+    // same ray is recorded again without losing the inspector or side view.
+    struct SavedInspection {
+        std::pair<std::uint32_t, std::uint32_t> pixel{};
+        std::optional<core::OrbitCamera> observer;
+    };
+    [[nodiscard]] std::optional<SavedInspection> pauseInspection();
+    void resumeInspection(const std::optional<SavedInspection>& saved);
 
     // Every move of the camera goes through here: it is no longer at a preset.
     void cameraMoved()

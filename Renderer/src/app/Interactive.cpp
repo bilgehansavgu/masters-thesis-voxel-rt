@@ -243,6 +243,45 @@ public:
         if (leafSizes > 1)
             steps_.insert(steps_.end(), leafSizes - 1, [](ControlPanel& panel) { panel.selectNextLeafSize(); });
 
+        // Changing encoding, brick size, leaf size or ray order keeps the inspected ray and records it again.
+        steps_.push_back([width = facts.width, height = facts.height](ControlPanel& panel) {
+            panel.inspectPixel(width / 2, height / 2);
+        });
+        steps_.push_back([](ControlPanel& panel) {
+            if (!panel.hasInspectedRay())
+                throw std::runtime_error("Inspecting the centre pixel produced no ray lesson");
+            panel.showBrick();
+        });
+        const auto checkRayKept = [](const char* what) {
+            return [what](ControlPanel& panel) {
+                if (!panel.hasInspectedRay())
+                    throw std::runtime_error(std::string(what) + " dropped the inspected ray");
+            };
+        };
+        if (facts.encodings.size() > 1) {
+            steps_.push_back([](ControlPanel& panel) { panel.selectNextEncoding(1); });
+            steps_.push_back(checkRayKept("Changing encoding"));
+            steps_.push_back([](ControlPanel& panel) { panel.selectNextEncoding(-1); });
+            steps_.push_back(checkRayKept("Restoring encoding"));
+        }
+        if (facts.brickSizes.size() > 1) {
+            steps_.push_back([](ControlPanel& panel) { panel.selectNextBrickSize(1); });
+            steps_.push_back(checkRayKept("Changing brick size"));
+            steps_.push_back([](ControlPanel& panel) { panel.selectNextBrickSize(-1); });
+            steps_.push_back(checkRayKept("Restoring brick size"));
+        }
+        if (leafSizes > 1) {
+            steps_.push_back([](ControlPanel& panel) { panel.selectNextLeafSize(1); });
+            steps_.push_back(checkRayKept("Changing leaf size"));
+            steps_.push_back([](ControlPanel& panel) { panel.selectNextLeafSize(-1); });
+            steps_.push_back(checkRayKept("Restoring leaf size"));
+        }
+        steps_.push_back([](ControlPanel& panel) { panel.selectRayOrder(THESIS_RAY_ORDER_TILES); });
+        steps_.push_back(checkRayKept("Changing ray order"));
+        steps_.push_back([](ControlPanel& panel) { panel.selectRayOrder(THESIS_RAY_ORDER_ROWS); });
+        steps_.push_back(checkRayKept("Restoring ray order"));
+        steps_.push_back([](ControlPanel& panel) { panel.stopInspecting(); });
+
         // Every value of every encoding switch, then back to the first values.
         const encoding::EncodingChoices& choices = facts.encodingChoices;
         for (const encoding::EncodingChoices::Switch& option : choices.switches()) {

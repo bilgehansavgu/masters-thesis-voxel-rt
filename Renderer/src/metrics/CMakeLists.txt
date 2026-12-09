@@ -3,6 +3,7 @@ thesis_add_library(metrics
         BuildInfo.cpp
         JsonReportSink.cpp
         MetricFanout.cpp
+        Preflight.cpp
         RayWorkSummary.cpp
         ResultsFile.cpp
         SystemInfo.cpp

@@ -105,6 +105,9 @@ ParsedCommand parseCommandLine(const std::vector<std::string>& arguments)
     cli.add_option("--repeats", options.repeats, "Benchmark: repeats per tracer")->check(CLI::PositiveNumber);
     cli.add_option("--cooldown", options.cooldownSeconds, "Benchmark: seconds of idle time between tracers");
     cli.add_option("--output", options.outputDirectory, "Benchmark: directory for results files");
+    cli.add_flag("--ignore-preflight", options.ignorePreflight,
+                 "Benchmark: run although a check for thesis numbers fails (clean release build, validation off, "
+                 "charger, no other program on the GPU). The results file records the failed check");
     cli.add_flag("--validation", options.validation, "Enable the Vulkan validation layer");
     cli.add_option("--exit-after-frames", options.exitAfterFrames, "Window: close after N frames (smoke test)");
     cli.add_flag("--no-vsync{false}", options.vsync,

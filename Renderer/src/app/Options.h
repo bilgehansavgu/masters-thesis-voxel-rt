@@ -73,6 +73,8 @@ struct Options {
     std::uint32_t repeats = 5;
     double cooldownSeconds = 0.0; // idle time between tracers, lets the GPU cool down
     std::filesystem::path outputDirectory = "results";
+    // Run although a check of metrics::Preflight fails. The results file records the failed check.
+    bool ignorePreflight = false;
 
     // Infrastructure
     std::filesystem::path program; // this program as an absolute path, for "Copy as command"

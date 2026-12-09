@@ -1,5 +1,6 @@
 #include "thesis/metrics/SystemInfo.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -13,6 +14,8 @@
 #include <windows.h>
 
 #include <powrprof.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace thesis::metrics {
@@ -145,6 +148,36 @@ public:
         return out;
     }
 
+    // The process ids of the graphics and the compute list together, each once. nullopt when a
+    // list cannot be read.
+    std::optional<std::vector<std::uint32_t>> processIds() const
+    {
+        if (!available() || getGraphicsProcesses_ == nullptr || getComputeProcesses_ == nullptr) {
+            return std::nullopt;
+        }
+        std::vector<std::uint32_t> ids;
+        for (GetProcesses getProcesses : {getGraphicsProcesses_, getComputeProcesses_}) {
+            // First call asks for the count; a process may start between the two calls, so ask
+            // for some room more.
+            unsigned count = 0;
+            const int first = getProcesses(device_, &count, nullptr);
+            if (first != kSuccess && first != kInsufficientSize) {
+                return std::nullopt;
+            }
+            std::vector<ProcessInfo> infos(count + 8);
+            count = static_cast<unsigned>(infos.size());
+            if (getProcesses(device_, &count, infos.data()) != kSuccess) {
+                return std::nullopt;
+            }
+            for (unsigned i = 0; i < count; ++i) {
+                if (std::find(ids.begin(), ids.end(), infos[i].pid) == ids.end()) {
+                    ids.push_back(infos[i].pid);
+                }
+            }
+        }
+        return ids;
+    }
+
     nlohmann::json snapshot() const
     {
         if (!available()) {
@@ -184,7 +217,17 @@ private:
     using GetClock = int (*)(Device, int, unsigned*);
     using GetTemperature = int (*)(Device, int, unsigned*);
     using GetPState = int (*)(Device, int*);
+    // nvmlProcessInfo_t of nvml.h, the layout the _v3 process queries fill.
+    struct ProcessInfo {
+        unsigned pid;
+        unsigned long long usedGpuMemory;
+        unsigned gpuInstanceId;
+        unsigned computeInstanceId;
+    };
+    using GetProcesses = int (*)(Device, unsigned*, ProcessInfo*);
 
+    static constexpr int kSuccess = 0;
+    static constexpr int kInsufficientSize = 7;
     static constexpr int kClockGraphics = 0;
     static constexpr int kClockMemory = 2;
     static constexpr int kTemperatureGpu = 0;
@@ -209,6 +252,8 @@ private:
         getPower_ = reinterpret_cast<GetUnsigned>(load("nvmlDeviceGetPowerUsage"));
         getPowerLimit_ = reinterpret_cast<GetUnsigned>(load("nvmlDeviceGetEnforcedPowerLimit"));
         getPState_ = reinterpret_cast<GetPState>(load("nvmlDeviceGetPerformanceState"));
+        getGraphicsProcesses_ = reinterpret_cast<GetProcesses>(load("nvmlDeviceGetGraphicsRunningProcesses_v3"));
+        getComputeProcesses_ = reinterpret_cast<GetProcesses>(load("nvmlDeviceGetComputeRunningProcesses_v3"));
 
         if (init == nullptr || shutdown_ == nullptr || getHandle == nullptr || init() != 0) {
             reason_ = "NVML could not be initialised";
@@ -241,7 +286,29 @@ private:
     GetUnsigned getPower_ = nullptr;
     GetUnsigned getPowerLimit_ = nullptr;
     GetPState getPState_ = nullptr;
+    GetProcesses getGraphicsProcesses_ = nullptr;
+    GetProcesses getComputeProcesses_ = nullptr;
 };
+
+// The file name of a program, such as "UnrealEditor.exe". Empty when Windows does not tell it
+// (a process of another user, or one that has ended).
+std::string processName(std::uint32_t processId)
+{
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+    if (process == nullptr) {
+        return {};
+    }
+    wchar_t path[MAX_PATH]{};
+    DWORD size = MAX_PATH;
+    const bool found = QueryFullProcessImageNameW(process, 0, path, &size) != 0;
+    CloseHandle(process);
+    if (!found) {
+        return {};
+    }
+    const std::string full = toUtf8(path);
+    const std::size_t slash = full.find_last_of("\\/");
+    return slash == std::string::npos ? full : full.substr(slash + 1);
+}
 
 #endif
 
@@ -284,6 +351,32 @@ std::optional<std::uint32_t> currentGraphicsClockMhz()
     return Nvml::instance().graphicsClockMhz();
 #else
     return std::nullopt;
+#endif
+}
+
+std::optional<std::vector<GpuProcess>> gpuProcesses()
+{
+#if defined(_WIN32)
+    const std::optional<std::vector<std::uint32_t>> ids = Nvml::instance().processIds();
+    if (!ids) {
+        return std::nullopt;
+    }
+    std::vector<GpuProcess> processes;
+    for (std::uint32_t id : *ids) {
+        processes.push_back({id, processName(id)});
+    }
+    return processes;
+#else
+    return std::nullopt;
+#endif
+}
+
+std::uint32_t currentProcessId()
+{
+#if defined(_WIN32)
+    return GetCurrentProcessId();
+#else
+    return static_cast<std::uint32_t>(getpid());
 #endif
 }
 

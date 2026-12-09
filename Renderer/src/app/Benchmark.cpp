@@ -9,6 +9,7 @@
 #include "thesis/core/Statistics.h"
 #include "thesis/gpu/Buffer.h"
 #include "thesis/gpu/Context.h"
+#include "thesis/metrics/Preflight.h"
 #include "thesis/metrics/RayWorkSummary.h"
 #include "thesis/metrics/ResultsFile.h"
 #include "thesis/metrics/Sinks.h"
@@ -215,6 +216,19 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
         std::printf("note: validation is on, timings are not representative\n");
     }
 
+    // After the context exists, so this program is on the GPU list too and the check leaves it out.
+    metrics::Preflight preflight = metrics::evaluatePreflight(metrics::capturePreflightInput(options.validation));
+    preflight.ignored = !preflight.passed() && options.ignorePreflight;
+    if (!preflight.passed()) {
+        if (!options.ignorePreflight) {
+            throw std::runtime_error("preflight failed, so the numbers of this run would not be thesis numbers:\n" +
+                                     preflight.failures() +
+                                     "Fix the cause, or pass --ignore-preflight to run anyway (the results file "
+                                     "records the failed checks).");
+        }
+        std::printf("note: preflight failed, running anyway (--ignore-preflight):\n%s", preflight.failures().c_str());
+    }
+
     SceneSource source(options);
     const BuiltScene built = source.build();
     const core::Scene& scene = built.scene;
@@ -280,6 +294,7 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
         run["schema"] = metrics::kBenchmarkSchema;
         run["tracer"] = tracerName;
         run["build"] = metrics::buildInfo();
+        run["preflight"] = preflight.toJson();
         run["device"] = describeDevice(context);
         run["scene"] = {{"name", scene.name},
                         {"primitive_kind", scene.primitiveKind},

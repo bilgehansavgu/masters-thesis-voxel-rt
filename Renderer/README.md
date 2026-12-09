@@ -338,6 +338,12 @@ The benchmark follows a fixed protocol so numbers can be compared across days:
 6. Before a number is used, look at `spread_between_repeats_percent` in its results file. The
    runner script runs a tracer again when the spread is above 3 %.
 
+7. Before the first tracer, a preflight checks the conditions of a thesis number: a Release
+   build of a commit with no uncommitted changes in the renderer, validation off, the charger
+   plugged in, and no other program on the GPU (NVML's list). A check that fails, or cannot be
+   read, stops the benchmark. `--ignore-preflight` runs anyway; every results file records the
+   checks under `run.preflight`. The window's "Compare this view" always runs and records them.
+
 For thesis numbers: plugged in, same Windows power mode, nothing else running.
 
 ## Layout and extending

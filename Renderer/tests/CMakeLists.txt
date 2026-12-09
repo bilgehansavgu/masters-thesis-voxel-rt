@@ -11,6 +11,7 @@ add_executable(thesis_tests
     TestCore.cpp
     TestEncodings.cpp
     TestNormals.cpp
+    TestPreflight.cpp
     TestRayOrder.cpp
     TestResultsFile.cpp
     TestSearchStructures.cpp

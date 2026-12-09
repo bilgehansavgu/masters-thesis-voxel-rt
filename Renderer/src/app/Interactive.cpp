@@ -891,6 +891,9 @@ int runInteractive(const Options& options)
             measured.brickSize = loadedRequest.brickSize;
             measured.leafSize = loadedRequest.leafSize;
             measured.rayOrder = static_cast<std::uint32_t>(pipeline->batch().order);
+            // The window's comparison is a look, not a thesis number: it runs whatever the state, and
+            // its results files record the preflight checks that failed.
+            measured.ignorePreflight = true;
             active.reset();
             // Keep processing window events while the interactive renderer submits no GPU work.
             try {

@@ -5,6 +5,7 @@
 #include "PanelWidgets.h"
 #include "PathText.h"
 
+#include "thesis/core/Statistics.h"
 #include "thesis/shared/RayOrder.h"
 
 #include <imgui.h>
@@ -57,8 +58,13 @@ void ControlPanel::drawStatusBar()
             text += std::format(" | B {}", tracerLabel(facts_.tracers.at(*right).name));
         text += std::format("   {}{}", resolve::kShadingModeNames.at(static_cast<std::size_t>(shading_.mode)),
                             resolve::showsCount(shading_.mode) && shading().warpSize > 0 ? ", warp maximum" : "");
-        text += std::format("   Trace {:.3f} ms{}   {}", traceMs_.value, lastFrameCounted_ ? " (counting)" : "",
-                            vsyncWaits_ ? "vsync" : "no vsync");
+        text += std::format("   Trace {:.3f} ms", traceMs_.value);
+        // A counting frame runs the diagnosis shader: its time is no throughput (README, measuring rules).
+        if (lastFrameCounted_)
+            text += " (counting)";
+        else if (traceMs_.value > 0.0)
+            text += std::format(" · {:.0f} Mrays/s", core::megaRaysPerSecond(facts_.rayCount, traceMs_.value));
+        text += vsyncWaits_ ? "   vsync" : "   no vsync";
         const bool noticeShown =
             !notice_.empty() && std::chrono::steady_clock::now() - noticeTime_ < std::chrono::seconds(4);
         if (!loading_.empty()) {

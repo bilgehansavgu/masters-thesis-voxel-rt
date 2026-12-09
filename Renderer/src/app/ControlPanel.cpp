@@ -419,8 +419,8 @@ void ControlPanel::rememberEncodingSize()
     }
     encodingSizes_.resize(facts_.encodings.size());
     if (facts_.encoding < encodingSizes_.size() && facts_.voxelCount > 0) {
-        encodingSizes_[facts_.encoding] = EncodingSize{facts_.sceneBytes, 8.0 * static_cast<double>(facts_.sceneBytes) /
-                                                                              static_cast<double>(facts_.voxelCount)};
+        encodingSizes_[facts_.encoding] =
+            EncodingSize{facts_.sceneBytes, core::bitsPerVoxel(facts_.sceneBytes, facts_.voxelCount)};
     }
 }
 

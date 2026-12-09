@@ -22,6 +22,7 @@
 #include "PathText.h"
 
 #include "thesis/core/GpuTypes.h"
+#include "thesis/core/Statistics.h"
 #include "thesis/shared/Hit.h"
 
 #include <imgui.h>
@@ -323,10 +324,9 @@ std::vector<FigureSection> sceneSections(const PanelFacts& facts)
     encoded.rows.push_back(numberFigure("Scene memory", FigureKind::Bytes, static_cast<double>(facts.sceneBytes),
                                         "Sum of all encoded scene GPU buffers."));
     if (facts.voxelCount > 0)
-        encoded.rows.push_back(
-            numberFigure("Bits per voxel", FigureKind::Decimal,
-                         8.0 * static_cast<double>(facts.sceneBytes) / static_cast<double>(facts.voxelCount),
-                         "Scene memory x 8 / voxels."));
+        encoded.rows.push_back(numberFigure("Scene bits/voxel", FigureKind::Decimal,
+                                            core::bitsPerVoxel(facts.sceneBytes, facts.voxelCount),
+                                            "Scene memory x 8 / voxels."));
     if (facts.encodeMilliseconds > 0.0)
         encoded.rows.push_back(numberFigure("Encode", FigureKind::Milliseconds, facts.encodeMilliseconds,
                                             "CPU time to encode the model."));
@@ -465,11 +465,9 @@ void ControlPanel::pinBaseline()
     pin.structureBytes = active.memoryBytes;
     pin.voxelCount = facts_.voxelCount;
     pin.primitiveCount = facts_.primitiveCount;
-    if (facts_.voxelCount > 0) {
-        pin.sceneBitsPerVoxel = 8.0 * static_cast<double>(facts_.sceneBytes) / static_cast<double>(facts_.voxelCount);
-        pin.totalBitsPerVoxel =
-            8.0 * static_cast<double>(facts_.sceneBytes + active.memoryBytes) / static_cast<double>(facts_.voxelCount);
-    }
+    pin.sceneBitsPerVoxel = core::bitsPerVoxel(facts_.sceneBytes, facts_.voxelCount);
+    pin.totalBitsPerVoxel = core::bitsPerVoxel(facts_.sceneBytes + active.memoryBytes, facts_.voxelCount);
+    pin.rayCount = facts_.rayCount;
 
     for (const FigureSection& section : sceneSections(facts_))
         for (const Figure& figure : section.rows)
@@ -545,11 +543,10 @@ void ControlPanel::drawPinnedComparison()
             };
 
             if (facts_.voxelCount > 0 && pin.voxelCount > 0) {
-                const double nowBpv = 8.0 * static_cast<double>(facts_.sceneBytes + active.memoryBytes) /
-                                      static_cast<double>(facts_.voxelCount);
+                const double nowBpv = core::bitsPerVoxel(facts_.sceneBytes + active.memoryBytes, facts_.voxelCount);
                 const auto [dTxt, dCol] = deltaText(pin.totalBitsPerVoxel, nowBpv, true);
-                addRow("Scene + structure (bits/voxel)", std::format("{:.2f}", pin.totalBitsPerVoxel),
-                       std::format("{:.2f}", nowBpv), dTxt, dCol);
+                addRow("Total bits/voxel", std::format("{:.2f}", pin.totalBitsPerVoxel), std::format("{:.2f}", nowBpv),
+                       dTxt, dCol);
             }
             if (pin.structureBytes > 0 || active.memoryBytes > 0) {
                 const auto [dTxt, dCol] =
@@ -597,6 +594,10 @@ void ControlPanel::drawPinnedComparison()
                 if (nowMs) {
                     const auto [dTxt, dCol] = deltaText(*pin.traceMs, *nowMs, true);
                     addRow(label, std::format("{:.3f}", *pin.traceMs), std::format("{:.3f}", *nowMs), dTxt, dCol);
+                    const double pinnedRate = core::megaRaysPerSecond(pin.rayCount, *pin.traceMs);
+                    const double nowRate = core::megaRaysPerSecond(facts_.rayCount, *nowMs);
+                    const auto [rTxt, rCol] = deltaText(pinnedRate, nowRate, false);
+                    addRow("Mrays/s", std::format("{:.0f}", pinnedRate), std::format("{:.0f}", nowRate), rTxt, rCol);
                 } else if (pin.traceFromQuickTiming) {
                     addRow(label, std::format("{:.3f}", *pin.traceMs), "-", "press M",
                            ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
@@ -631,8 +632,8 @@ void ControlPanel::drawTracersTab()
     }
     ImGui::SameLine();
     ImGui::Checkbox("Shader stats", &showShaderStats_);
-    wrappedTooltip("Show Mrays/s and raw driver-reported shader statistics (registers, local/shared memory, binary "
-                   "size) as columns. Always available in each row's hover tooltip.");
+    wrappedTooltip("Show raw driver-reported shader statistics (registers, local/shared memory, binary size) as "
+                   "columns. Always available in each row's hover tooltip.");
 
     if (gpuTelemetry_.available) {
         ImGui::SameLine(0.0f, 12.0f);
@@ -689,22 +690,21 @@ void ControlPanel::drawTracersTab()
             fastestIdx = i;
     }
 
-    const double rays = static_cast<double>(facts_.width) * facts_.height;
     const TraceTime& activeTime = traceTimes_.at(activeTracer_);
     const bool activeTimeValid = activeTime.cameraVersion != 0 && activeTime.milliseconds > 0.0;
     bool anyFromNewShader = false;
 
-    const int numCols = 5 + (showShaderStats_ ? 1 + static_cast<int>(statCols.size()) : 0);
+    const int numCols = 6 + (showShaderStats_ ? static_cast<int>(statCols.size()) : 0);
     if (ImGui::BeginTable("tracers_table", numCols, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
         const float em = ImGui::GetFontSize();
         ImGui::TableSetupColumn("Tracer", ImGuiTableColumnFlags_WidthStretch, 1.8f);
+        ImGui::TableSetupColumn("Mrays/s", ImGuiTableColumnFlags_WidthFixed, em * 4.4f);
         ImGui::TableSetupColumn("Trace ms", ImGuiTableColumnFlags_WidthStretch, 1.5f);
         ImGui::TableSetupColumn("vs Active", ImGuiTableColumnFlags_WidthFixed, em * 5.4f);
         ImGui::TableSetupColumn("Structure", ImGuiTableColumnFlags_WidthFixed, em * 5.2f);
         ImGui::TableSetupColumn("Build", ImGuiTableColumnFlags_WidthFixed, em * 6.0f);
         std::vector<std::string> statTips;
         if (showShaderStats_) {
-            ImGui::TableSetupColumn("Mrays/s", ImGuiTableColumnFlags_WidthFixed, em * 4.4f);
             for (const PanelFacts::ShaderFigure* s : statCols) {
                 ImGui::TableSetupColumn(s->name.c_str(), ImGuiTableColumnFlags_WidthFixed);
                 statTips.push_back(s->description + "\nRaw value reported by the driver for the timed shader.");
@@ -712,6 +712,8 @@ void ControlPanel::drawTracersTab()
         }
         std::vector<const char*> headers = {
             "Search structure and tracing backend. Click a row to switch active tracer; hover for full details.",
+            "Million rays traced per second: rays of one frame / trace time. On the memory baseline row: the "
+            "ceiling of this GPU here (only reading rays and writing hits).",
             "Median GPU trace time over 60 frames. Bar shows raw trace time; vertical tick marks the memory-only "
             "baseline. * = shader ran < 7 s (warm-up incomplete).",
             "Raw trace time relative to the active tracer (never divides subtracted baseline times).",
@@ -719,7 +721,6 @@ void ControlPanel::drawTracersTab()
             "One-time search structure build time for this scene (CPU or GPU).",
         };
         if (showShaderStats_) {
-            headers.push_back("Primary rays traced per second (width x height / trace ms).");
             for (const std::string& tip : statTips)
                 headers.push_back(tip.c_str());
         }
@@ -742,14 +743,19 @@ void ControlPanel::drawTracersTab()
             if (ImGui::IsItemHovered()) {
                 const std::string title = std::format("{} (--tracer {})", tracerLabel(tracer.name), tracer.name);
                 std::string body = tracer.method.empty() ? tracer.description : tracer.method;
-                if (valid && time.milliseconds > 0.0)
-                    body += std::format("\nThroughput: {:.0f} Mrays/s", rays / (time.milliseconds * 1e3));
+                if (valid && time.milliseconds > 0.0) {
+                    body += std::format("\nThroughput: {:.0f} Mrays/s",
+                                        core::megaRaysPerSecond(facts_.rayCount, time.milliseconds));
+                    if (!tracer.findsHits)
+                        body += " (ceiling: only reading rays and writing hits)";
+                }
                 if (tracer.scratchBytes > 0)
                     body += std::format("\nBuild scratch (temporary): {}", formatBytes(tracer.scratchBytes));
-                if (facts_.voxelCount > 0 && tracer.memoryBytes > 0) {
-                    const double bpv =
-                        8.0 * static_cast<double>(tracer.memoryBytes) / static_cast<double>(facts_.voxelCount);
-                    body += std::format("\nSearch structure: {:.2f} bits/voxel", bpv);
+                if (facts_.voxelCount > 0) {
+                    body += std::format("\nBits/voxel: scene {:.2f}, structure {:.2f}, total {:.2f}",
+                                        core::bitsPerVoxel(facts_.sceneBytes, facts_.voxelCount),
+                                        core::bitsPerVoxel(tracer.memoryBytes, facts_.voxelCount),
+                                        core::bitsPerVoxel(facts_.sceneBytes + tracer.memoryBytes, facts_.voxelCount));
                 }
                 for (const PanelFacts::ShaderFigure& stat : tracer.shaderStatistics) {
                     body += std::format("\n{}: {}", stat.name, formatShaderStatValue(stat));
@@ -777,6 +783,14 @@ void ControlPanel::drawTracersTab()
                 }
                 wrappedTooltip(body.c_str(), title.c_str(), footer.c_str());
             }
+
+            // Mrays/s: the same measurement as Trace ms, per ray.
+            ImGui::TableNextColumn();
+            if (valid && time.milliseconds > 0.0)
+                rightAligned(std::format("{:.0f}", core::megaRaysPerSecond(facts_.rayCount, time.milliseconds)),
+                             !trusted);
+            else
+                rightAligned("-", true);
 
             // Trace ms + inline bar with baseline tick.
             ImGui::TableNextColumn();
@@ -842,12 +856,6 @@ void ControlPanel::drawTracersTab()
                          tracer.buildMilliseconds <= 0.0);
 
             if (showShaderStats_) {
-                ImGui::TableNextColumn();
-                if (valid && time.milliseconds > 0.0)
-                    rightAligned(std::format("{:.0f}", rays / (time.milliseconds * 1e3)), !trusted);
-                else
-                    rightAligned("-", true);
-
                 for (const PanelFacts::ShaderFigure* s : statCols) {
                     ImGui::TableNextColumn();
                     const auto own =
@@ -1421,9 +1429,7 @@ void ControlPanel::drawDataMemoryTab()
             if (hasVoxels) {
                 ImGui::TableNextColumn();
                 if (showShare)
-                    rightAligned(std::format("{:.2f}",
-                                             8.0 * static_cast<double>(bytes) / static_cast<double>(facts_.voxelCount)),
-                                 muted);
+                    rightAligned(std::format("{:.2f}", core::bitsPerVoxel(bytes, facts_.voxelCount)), muted);
                 else
                     rightAligned("-", true);
             }
@@ -1473,8 +1479,8 @@ void ControlPanel::drawDataMemoryTab()
                 }
                 if (ImGui::IsItemHovered()) {
                     const std::string title = std::format("{} (--encoding {})", lbl, facts_.encodings[i].name);
-                    const std::string footer = sz ? std::format("Measured ({}): {} ({:.2f} bits/voxel)", bricksText(),
-                                                                formatBytes(sz->bytes), sz->bitsPerVoxel)
+                    const std::string footer = sz ? std::format("Measured ({}): {} ({:.2f} scene bits/voxel)",
+                                                                bricksText(), formatBytes(sz->bytes), sz->bitsPerVoxel)
                                                   : std::string("Click row to encode and measure VRAM.");
                     wrappedTooltip(facts_.encodings[i].description.c_str(), title.c_str(), footer.c_str());
                 }
@@ -1555,8 +1561,8 @@ void ControlPanel::drawDataMemoryTab()
     if (!sections.empty() && sections.front().key == "encoded") {
         std::vector<const Figure*> extras;
         static constexpr std::array<std::string_view, 10> kCoreLabels = {
-            "Encoding", "Brick size", "Leaf size",    "Bricks",         "Primitives",
-            "Boxes",    "Filled",     "Scene memory", "Bits per voxel", "Encode"};
+            "Encoding", "Brick size", "Leaf size",    "Bricks",           "Primitives",
+            "Boxes",    "Filled",     "Scene memory", "Scene bits/voxel", "Encode"};
         for (const Figure& fig : sections.front().rows) {
             if (std::find(kCoreLabels.begin(), kCoreLabels.end(), fig.label) == kCoreLabels.end())
                 extras.push_back(&fig);
@@ -1682,27 +1688,29 @@ void ControlPanel::drawComparison()
         return;
     const ViewMeasurement& first = result.rows.front();
 
-    if (ImGui::BeginTable("comparison", 10, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
+    if (ImGui::BeginTable("comparison", 11, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
         ImGui::TableSetupColumn("Tracer", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Mipmap", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("Mrays/s", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Trace ms", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Speedup", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Spread", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Primitives/hit", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Cells/hit", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Warp use", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("Scene + struct", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("Total MiB", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
-        static constexpr std::array<const char*, 10> kCompareHeaders = {
+        static constexpr std::array<const char*, 11> kCompareHeaders = {
             "Tracer measured by the benchmark protocol on the frozen rays of this camera.",
             "Whether brick-level min/max mipmap empty-space skipping was on.",
+            "Million rays traced per second: rays of one frame / median trace time.",
             "Median GPU trace time across benchmark repeats. Red '!' = warm-up did not settle.",
             "Raw trace time ratio relative to the first row.",
             "(slowest - fastest) / median across repeats. Clean runs stay <= 3%.",
             "Mean primitive tests per hitting ray.",
             "Mean cells visited per hitting ray ('-' when no cells were visited or no rays hit).",
             "Warp use for cells visited.",
-            "Total GPU VRAM of scene buffers + search structure.",
+            "GPU memory of scene buffers + search structure. Hover a value for the split and bits/voxel.",
             "Restore this configuration on screen or copy the JSON results path.",
         };
         tableHeadersWithTooltips(kCompareHeaders);
@@ -1716,6 +1724,10 @@ void ControlPanel::drawComparison()
 
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(encodingSkips(row.encoding) ? "on" : "off");
+
+            ImGui::TableNextColumn();
+            rightAligned(row.megaRaysPerSecond > 0.0 ? std::format("{:.0f}", row.megaRaysPerSecond) : "-",
+                         row.megaRaysPerSecond <= 0.0);
 
             ImGui::TableNextColumn();
             if (row.settled)
@@ -1760,10 +1772,14 @@ void ControlPanel::drawComparison()
             ImGui::TableNextColumn();
             const std::uint64_t totalMem = row.sceneBytes + row.structureBytes;
             rightAligned(formatBytes(totalMem));
-            wrappedTooltip(std::format("Scene buffers: {}\nSearch structure: {}", formatBytes(row.sceneBytes),
-                                       formatBytes(row.structureBytes))
-                               .c_str(),
-                           "GPU memory");
+            std::string memoryText = std::format("Scene buffers: {}\nSearch structure: {}", formatBytes(row.sceneBytes),
+                                                 formatBytes(row.structureBytes));
+            if (row.voxelCount > 0)
+                memoryText += std::format("\nBits/voxel: scene {:.2f}, structure {:.2f}, total {:.2f}",
+                                          core::bitsPerVoxel(row.sceneBytes, row.voxelCount),
+                                          core::bitsPerVoxel(row.structureBytes, row.voxelCount),
+                                          core::bitsPerVoxel(totalMem, row.voxelCount));
+            wrappedTooltip(memoryText.c_str(), "GPU memory");
 
             ImGui::TableNextColumn();
             ImGui::BeginDisabled(measuring() || !loading_.empty());

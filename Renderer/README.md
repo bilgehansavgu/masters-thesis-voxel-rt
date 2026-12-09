@@ -190,8 +190,9 @@ the window reads the distance to the surface of each pixel once each time the ca
 ray work, memory and encoding statistics so changing one setting in Settings shows apples-to-apples
 before-and-after deltas in a collapsible table:
 
-- *Tracers*: quick live timing of every tracer at this camera (key M) with inline bars (and a tick
-  marking the memory-only baseline), relative speed ratios, search structure VRAM, build time, live
+- *Tracers*: quick live timing of every tracer at this camera (key M) in Mrays/s and trace ms, with
+  inline bars (and a tick marking the memory-only baseline), relative speed ratios, search structure
+  VRAM (scene, structure and total bits/voxel in the row tooltip), build time, live
   GPU clock/temperature/power, optional raw shader statistics, and a one-line frame breakdown.
   Window numbers, not thesis numbers.
 - *Ray work*: per-ray work counters (`Per hit`, `All`, `p99`, `Max`, `Miss %`, `Warp use`; `p50`
@@ -204,7 +205,7 @@ before-and-after deltas in a collapsible table:
   statistics and analysis (matching `thesis_model report`), with an optional **Raw tables** view.
 - *Compare view*: the benchmark protocol twice at the current camera (mipmap off/on, or a second
   tracer) on one frozen buffer of camera rays, with a tolerance hit-agreement banner and side-by-side
-  speedup, work, warp use and memory. Both results files are saved together; **Show** restores a
+  Mrays/s, speedup, work, warp use and total memory. Both results files are saved together; **Show** restores a
   row on screen. The command line benchmark accepts `--fixed-view` for a stationary camera; its
   default camera path is a full orbit.
 - *Results*: visual analysis of benchmark result folders with numeric **Sweep curves** (plus
@@ -212,7 +213,8 @@ before-and-after deltas in a collapsible table:
   charts**, and **Copy Markdown** / **Copy CSV** export.
 
 The **status bar** at the bottom always shows the model, the encoding settings, the brick size,
-the leaf size, the ray order, the camera, the tracer, the view, the trace time and whether vsync is on.
+the leaf size, the ray order, the camera, the tracer, the view, the trace time with its Mrays/s
+(none for a frame of the counting shader) and whether vsync is on.
 
 Times in the window need **vsync off** (Settings, Output, or `--no-vsync`). With vsync the GPU
 idles between frames and drops its clock (about 800 instead of 2520 MHz on the RTX 4070 Laptop),
@@ -343,6 +345,10 @@ The benchmark follows a fixed protocol so numbers can be compared across days:
    plugged in, and no other program on the GPU (NVML's list). A check that fails, or cannot be
    read, stops the benchmark. `--ignore-preflight` runs anyway; every results file records the
    checks under `run.preflight`. The window's "Compare this view" always runs and records them.
+8. Mrays/s and bits/voxel are not measured on their own: they are the trace time and the buffer
+   bytes in other units (`core/Statistics.h`). Mrays/s = rays of one frame / trace time; on the
+   `null` row it is the ceiling of the GPU for that case. Bits/voxel = bytes x 8 / filled voxels,
+   always named by what it counts: scene, search structure, or total (both).
 
 For thesis numbers: plugged in, same Windows power mode, nothing else running.
 

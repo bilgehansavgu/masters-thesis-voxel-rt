@@ -33,6 +33,19 @@ TEST_CASE("median and summary", "[core]")
     CHECK(summary.standardDeviation == Catch::Approx(1.2909944));
 }
 
+TEST_CASE("derived units: rays per second and bits per voxel", "[core]")
+{
+    // 1920 x 1080 rays in 0.5 ms: 2073600 / 0.0005 s = 4147.2 million rays per second.
+    CHECK(core::megaRaysPerSecond(1920u * 1080u, 0.5) == Catch::Approx(4147.2));
+    CHECK(core::megaRaysPerSecond(1000, 0.0) == 0.0);
+    CHECK(core::megaRaysPerSecond(1000, -1.0) == 0.0);
+
+    // 1 MiB for 2^20 voxels: 8 bits each.
+    CHECK(core::bitsPerVoxel(1u << 20, 1u << 20) == Catch::Approx(8.0));
+    CHECK(core::bitsPerVoxel(45, 8) == Catch::Approx(45.0));
+    CHECK(core::bitsPerVoxel(100, 0) == 0.0);
+}
+
 TEST_CASE("registry creates by name and rejects duplicates", "[core]")
 {
     struct Shape {

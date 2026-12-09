@@ -3,6 +3,7 @@
 // Side: CPU
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 
 namespace thesis::core {
@@ -20,5 +21,15 @@ struct Summary {
 [[nodiscard]] double median(std::span<const double> values);
 
 [[nodiscard]] Summary summarize(std::span<const double> values);
+
+// The units derived from a measurement. Every table, results file and window panel computes them
+// here, so a unit means the same thing wherever it is shown.
+
+// Millions of rays traced per second: `rayCount` rays in `traceMs` milliseconds. 0 if no time was
+// measured.
+[[nodiscard]] double megaRaysPerSecond(std::uint64_t rayCount, double traceMs);
+
+// Bits of GPU memory for each filled voxel: `bytes` x 8 / `voxelCount`. 0 for a model without voxels.
+[[nodiscard]] double bitsPerVoxel(std::uint64_t bytes, std::uint64_t voxelCount);
 
 } // namespace thesis::core

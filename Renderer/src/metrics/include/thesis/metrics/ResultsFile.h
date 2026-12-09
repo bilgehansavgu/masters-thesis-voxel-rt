@@ -30,11 +30,13 @@ struct CaseSetting {
 // The numbers of a results file that a chart can show. `key` names the number in plan files.
 enum class ResultNumber : std::size_t {
     TraceMs,                  // the median of the repeat medians: the number of the thesis
-    MraysPerSecond,           // primary rays traced per second (higher is faster)
+    MraysPerSecond,           // million rays traced per second (higher is faster)
     MemoryMiB,                // scene and search structure on the GPU
     StructureMiB,             // the search structure of the tracer (for the GPU's own: its BVH)
     SceneMiB,                 // the buffers of the encoded scene
     BitsPerVoxel,             // scene buffers x 8 / voxels
+    StructureBitsPerVoxel,    // search structure x 8 / voxels
+    TotalBitsPerVoxel,        // (scene buffers + search structure) x 8 / voxels
     BuildMs,                  // building the search structure, CPU and GPU
     PrimitiveTestsPerHit,     // counting variant: mean for a ray that hits
     CellsPerHit,              // counting variant: mean for a ray that hits
@@ -46,7 +48,7 @@ enum class ResultNumber : std::size_t {
     WarpUsePrimitivesPercent, // counting variant: warp efficiency for boxes tested (0 to 100 %)
     SpreadPercent,            // (slowest repeat - fastest repeat) / median (%), lower is cleaner
 };
-inline constexpr std::size_t kResultNumbers = 16;
+inline constexpr std::size_t kResultNumbers = 18;
 struct ResultNumberInfo {
     ResultNumber number;
     const char* key;   // "trace_ms"

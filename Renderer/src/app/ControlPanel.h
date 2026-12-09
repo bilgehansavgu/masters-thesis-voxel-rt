@@ -127,6 +127,7 @@ struct PanelFacts {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     std::uint32_t rayOrder = 0; // where the ray of a pixel is in the ray list: THESIS_RAY_ORDER_*
+    std::uint64_t rayCount = 0; // rays traced in one frame (tracing::RayBatch::count): the rays of Mrays/s
     std::uint64_t rayAndHitBytes = 0;
     std::uint64_t deviceLocalBytes = 0; // total GPU VRAM (gpu::DeviceInfo::deviceLocalBytes)
     std::uint32_t warpSize = 32;        // threads the GPU runs together (gpu::DeviceInfo::subgroupSize)
@@ -650,6 +651,7 @@ private:
         std::map<std::string, SceneValue> sceneValues;
         std::optional<WorkSnapshot> work;
         std::optional<double> traceMs;
+        std::uint64_t rayCount = 0; // rays of one frame when pinned, for Mrays/s
         bool traceFromQuickTiming = false;
     };
     std::optional<PinnedBaseline> pinned_;

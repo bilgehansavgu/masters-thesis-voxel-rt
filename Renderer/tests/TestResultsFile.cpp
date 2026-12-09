@@ -193,7 +193,9 @@ TEST_CASE("A results file gives its costs, and a set of results its fixed condit
     const std::filesystem::path folder = emptyFolder("results_costs");
     nlohmann::json file = benchmarkFile("tracer_a", "encoding_a", 32, {1.0}, 1.0);
     file["run"]["prepare"] = {{"memory_bytes", 2 * 1048576}, {"cpu_ms", 1.5}, {"gpu_ms", 0.5}};
-    file["run"]["scene"]["memory"] = {{"total_bytes", 10 * 1048576}};
+    file["run"]["scene"]["memory"] = {{"total_bytes", 10 * 1048576}, {"bits_per_voxel", 40.0}};
+    file["run"]["bits_per_voxel"] = {{"scene", 40.0}, {"structure", 8.0}, {"total", 48.0}};
+    file["summary"]["mrays_per_second"] = 2073.6;
     file["summary"]["ray_work"]["mean_per_ray_with_hit"] = {{"primitive_tests", 1.8}, {"cells", 4.3}};
     writeJson(folder / "costs.json", file);
     writeResult(folder, "tracer_b", "encoding_a", 16, 1.0); // no costs: a file of an older version
@@ -208,7 +210,15 @@ TEST_CASE("A results file gives its costs, and a set of results its fixed condit
     CHECK(costs.number(ResultNumber::BuildMs) == 2.0);
     CHECK(costs.number(ResultNumber::PrimitiveTestsPerHit) == 1.8);
     CHECK(costs.number(ResultNumber::CellsPerHit) == 4.3);
+    CHECK(costs.number(ResultNumber::MraysPerSecond) == 2073.6);
+    CHECK(costs.number(ResultNumber::BitsPerVoxel) == 40.0);
+    CHECK(costs.number(ResultNumber::StructureBitsPerVoxel) == 8.0);
+    CHECK(costs.number(ResultNumber::TotalBitsPerVoxel) == 48.0);
+
+    // A file of an older version: the numbers it has, and none of those it never wrote.
     CHECK_FALSE(results[1].number(ResultNumber::MemoryMiB));
+    CHECK_FALSE(results[1].number(ResultNumber::StructureBitsPerVoxel));
+    CHECK_FALSE(results[1].number(ResultNumber::TotalBitsPerVoxel));
     CHECK(results[1].number(ResultNumber::TraceMs) == 1.0);
 
     // Every number has a key for plan files and a label for an axis.

@@ -341,6 +341,14 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
                                {"tracer", tracer->memoryBytes()},
                                {"rays_and_hits", pipeline.batch().memoryBytes()},
                                {"process_device_local", context.deviceLocalUsage()}};
+        // Bits per filled voxel of the encoded scene, of the search structure and of both. A scene
+        // without voxels (the box field) has none.
+        if (built.voxels > 0) {
+            const std::uint64_t sceneBytes = built.memory.totalBytes;
+            run["bits_per_voxel"] = {{"scene", core::bitsPerVoxel(sceneBytes, built.voxels)},
+                                     {"structure", core::bitsPerVoxel(prepared.memoryBytes, built.voxels)},
+                                     {"total", core::bitsPerVoxel(sceneBytes + prepared.memoryBytes, built.voxels)}};
+        }
         const auto renderFrame = [&](std::uint32_t frame) {
             THESIS_ZONE("benchmark frame");
             const core::CameraFrame camera =
@@ -399,7 +407,7 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
         const core::Summary frames = core::summarize(allTraceMs);
         const core::Summary repeats = core::summarize(repeatMedians);
         const double medianMs = repeats.median;
-        const double megaRaysPerSecond = medianMs > 0.0 ? static_cast<double>(rayCount) / (medianMs * 1e3) : 0.0;
+        const double megaRaysPerSecond = core::megaRaysPerSecond(rayCount, medianMs);
 
         const double spreadPercent = medianMs > 0.0 ? 100.0 * (repeats.max - repeats.min) / medianMs : 0.0;
         nlohmann::json summary;
@@ -459,10 +467,12 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
             row.encoding = built.encoding;
             row.file = fileSink.path();
             row.medianMs = medianMs;
+            row.megaRaysPerSecond = megaRaysPerSecond;
             row.spreadPercent = spreadPercent;
             row.settled = warmup.traceStable && (warmup.clockStable || !warmup.clockMhz);
             row.sceneBytes = gpuScene.memoryBytes();
             row.structureBytes = tracer->memoryBytes();
+            row.voxelCount = built.voxels;
             if (summary.contains("ray_work")) {
                 const auto& work = summary.at("ray_work");
                 const auto& mean = work.at("mean_per_ray");

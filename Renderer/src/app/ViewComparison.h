@@ -18,6 +18,7 @@ struct ViewMeasurement {
     std::string tracer, encoding;
     std::filesystem::path file;
     double medianMs = 0.0;
+    double megaRaysPerSecond = 0.0; // the rays of one frame / medianMs
     double spreadPercent = 0.0;
     double cellsPerRay = 0.0;
     double skipsPerRay = 0.0;
@@ -29,6 +30,7 @@ struct ViewMeasurement {
     bool settled = false;
     std::uint64_t sceneBytes = 0;
     std::uint64_t structureBytes = 0;
+    std::uint64_t voxelCount = 0; // 0: the scene has no voxels
 };
 struct ViewComparison {
     core::OrbitCamera camera;

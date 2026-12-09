@@ -7,6 +7,7 @@
 #include "PathText.h"
 #include "ShellFiles.h"
 
+#include "thesis/core/Statistics.h"
 #include "thesis/mesh/TriangleMesh.h"
 #include "thesis/shared/RayOrder.h"
 
@@ -483,10 +484,10 @@ void ControlPanel::drawImportEstimate(const std::filesystem::path& mesh)
                                    "the square of the resolution.",
                                    utf8(facts_.models.at(from).filename()), summary.source.resolution);
     if (facts_.voxelCount > 0 && !facts_.encodings.empty()) {
-        const double bitsPerVoxel = 8.0 * static_cast<double>(facts_.sceneBytes) / facts_.voxelCount;
+        const double bitsPerVoxel = core::bitsPerVoxel(facts_.sceneBytes, facts_.voxelCount);
         const auto gpuBytes = static_cast<std::uint64_t>(static_cast<double>(voxels) * bitsPerVoxel / 8.0);
         text += std::format(", GPU {}", formatBytes(gpuBytes));
-        help += std::format("\nGPU: at {:.1f} bits per voxel, the encoding on screen ({}). Another model packs a "
+        help += std::format("\nGPU: at {:.1f} scene bits per voxel, the encoding on screen ({}). Another model packs a "
                             "little differently into bricks.",
                             bitsPerVoxel, facts_.encodingChoices.describe(facts_.encoding));
     }
@@ -518,7 +519,7 @@ void ControlPanel::drawEncodingSettings()
                 if (encodingSizesBrickSize_ == facts_.brickSize && encodingSizesLeafSize_ == facts_.leafSize &&
                     target < encodingSizes_.size() && encodingSizes_[target]) {
                     footer =
-                        std::format("This model ({}): {} ({:.2f} bits/voxel)", bricksText(),
+                        std::format("This model ({}): {} ({:.2f} scene bits/voxel)", bricksText(),
                                     formatBytes(encodingSizes_[target]->bytes), encodingSizes_[target]->bitsPerVoxel);
                 } else if (facts_.brickSize > 0) {
                     footer = std::format("Click to encode this model with {} and measure exact VRAM.", bricksText());
@@ -577,10 +578,8 @@ void ControlPanel::drawEncodingSettings()
         drawLeafSizeSetting(locked);
     }
     const PanelFacts::Encoding& shown = facts_.encodings.at(facts_.encoding);
-    ImGui::TextDisabled("%s, %.2f bits/voxel, encoded in %.0f ms", formatBytes(facts_.sceneBytes).c_str(),
-                        8.0 * static_cast<double>(facts_.sceneBytes) /
-                            static_cast<double>(std::max<std::uint64_t>(facts_.voxelCount, 1)),
-                        facts_.encodeMilliseconds);
+    ImGui::TextDisabled("%s, %.2f scene bits/voxel, encoded in %.0f ms", formatBytes(facts_.sceneBytes).c_str(),
+                        core::bitsPerVoxel(facts_.sceneBytes, facts_.voxelCount), facts_.encodeMilliseconds);
     helpMarker((shown.name + ": " + shown.description +
                 "\nPer-buffer breakdown and sizes of other encodings are in Measurements -> Data & memory.")
                    .c_str());

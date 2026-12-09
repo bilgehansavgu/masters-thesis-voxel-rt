@@ -40,4 +40,19 @@ Summary summarize(std::span<const double> values)
     return summary;
 }
 
+double megaRaysPerSecond(std::uint64_t rayCount, double traceMs)
+{
+    if (traceMs <= 0.0)
+        return 0.0;
+    // rays / (ms / 1000) / 1e6 = rays / (ms * 1000)
+    return static_cast<double>(rayCount) / (traceMs * 1e3);
+}
+
+double bitsPerVoxel(std::uint64_t bytes, std::uint64_t voxelCount)
+{
+    if (voxelCount == 0)
+        return 0.0;
+    return 8.0 * static_cast<double>(bytes) / static_cast<double>(voxelCount);
+}
+
 } // namespace thesis::core

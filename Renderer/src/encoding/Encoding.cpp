@@ -1,5 +1,7 @@
 #include "thesis/encoding/Encoding.h"
 
+#include "thesis/core/Statistics.h"
+
 #include <algorithm>
 #include <bit>
 #include <format>
@@ -130,7 +132,7 @@ std::string EncodingChoices::describe(std::size_t encoding) const
 
 double MemoryReport::bitsPerVoxel(std::uint64_t voxels) const
 {
-    return voxels == 0 ? 0.0 : 8.0 * static_cast<double>(totalBytes) / static_cast<double>(voxels);
+    return core::bitsPerVoxel(totalBytes, voxels);
 }
 
 nlohmann::json MemoryReport::toJson(std::uint64_t voxels) const

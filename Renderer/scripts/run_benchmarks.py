@@ -47,10 +47,10 @@ COLUMNS = [
     ("orbit", lambda r: r["orbit"]),
     ("ray order", lambda r: r.get("ray_order", "")),
     ("tracer", lambda r: r["tracer"]),
+    ("Mrays/s", lambda r: fixed(r.get("mrays_per_second"), 0)),
     ("trace ms", lambda r: fixed(r.get("trace_ms"), 3)),
     ("above null ms", lambda r: fixed(r.get("above_null_ms"), 3)),
     ("spread %", lambda r: fixed(r.get("spread_percent"), 1)),
-    ("Mrays/s", lambda r: fixed(r.get("mrays_per_second"), 0)),
     ("hit %", lambda r: fixed(r.get("hit_percent"), 1)),
     ("structure steps", lambda r: fixed(r.get("structure_steps"), 2)),
     ("primitive tests", lambda r: fixed(r.get("primitive_tests"), 2)),  # one per brick, or per leaf
@@ -58,10 +58,13 @@ COLUMNS = [
     ("mipmap skips", lambda r: fixed(r.get("mipmap_skips"), 2)),
     ("cells", lambda r: fixed(r.get("cells"), 2)),
     ("runs", lambda r: fixed(r.get("runs"), 2)),
+    ("total MiB", lambda r: fixed(mib(total_bytes(r)), 1)),
     ("structure MiB", lambda r: fixed(mib(r.get("structure_bytes")), 2)),
     ("build ms", lambda r: fixed(r.get("build_ms"), 1)),
     ("scene MiB", lambda r: fixed(mib(r.get("scene_bytes")), 1)),
-    ("bits per voxel", lambda r: fixed(r.get("bits_per_voxel"), 2)),
+    ("total bits/voxel", lambda r: fixed(r.get("total_bits_per_voxel"), 2)),
+    ("structure bits/voxel", lambda r: fixed(r.get("structure_bits_per_voxel"), 2)),
+    ("scene bits/voxel", lambda r: fixed(r.get("bits_per_voxel"), 2)),
     ("bricks", lambda r: r.get("primitives", "")),
     ("warm-up s", lambda r: fixed(r.get("warmup_seconds"), 1)),
     ("note", lambda r: r.get("note", "")),
@@ -74,6 +77,13 @@ def fixed(value, digits):
 
 def mib(value):
     return None if value is None else value / (1024.0 * 1024.0)
+
+
+def total_bytes(row):
+    """Scene buffers plus search structure on the GPU; none for a row without them."""
+    if row.get("scene_bytes") is None or row.get("structure_bytes") is None:
+        return None
+    return row["scene_bytes"] + row["structure_bytes"]
 
 
 def case_id(case):
@@ -195,6 +205,9 @@ def row_of(path):
         "build_ms": run["prepare"]["cpu_ms"] + run["prepare"]["gpu_ms"],
         "scene_bytes": scene["memory"]["total_bytes"],
         "bits_per_voxel": scene["memory"]["bits_per_voxel"],
+        # Written by the benchmark since the three kinds were named; an older file has none.
+        "structure_bits_per_voxel": run.get("bits_per_voxel", {}).get("structure"),
+        "total_bits_per_voxel": run.get("bits_per_voxel", {}).get("total"),
         "primitives": scene["primitives"],
         "voxels": scene["voxels"],
         "warmup_seconds": run["warmup"]["seconds"],
@@ -270,10 +283,13 @@ def write_table(folder):
     with open(folder / "table.md", "w", encoding="utf-8") as file:
         file.write(f"# Benchmark table of `{folder.name}`\n\n")
         file.write(f"Commit: {', '.join(commits)}. Machine: {', '.join(devices)}.\n\n")
-        file.write("`trace ms` is the median of the repeat medians. `above null ms` is that time minus the time "
+        file.write("`trace ms` is the median of the repeat medians. `Mrays/s` is the rays of one frame divided by "
+                   "that time; on the null row it is the ceiling of this GPU for the case, the rate of only reading "
+                   "rays and writing hits. `above null ms` is the trace time minus the time "
                    "of the null tracer on the same scene: a hint only, not the cost of the search (README, rule 5). The work columns (`structure steps` to `runs`) are means "
                    "for a ray that hits, from the counting variant of the shader. `build ms` is CPU plus GPU time "
-                   "of the search structure.\n\n")
+                   "of the search structure. `total MiB` is scene buffers plus search structure; the `bits/voxel` "
+                   "columns divide scene, structure and total by the filled voxels (empty for older files).\n\n")
         if flagged:
             file.write(f"**{len(flagged)} row(s) have a spread between repeats above "
                        f"{SPREAD_LIMIT_PERCENT:.0f} % after all attempts. Do not use them.**\n\n")

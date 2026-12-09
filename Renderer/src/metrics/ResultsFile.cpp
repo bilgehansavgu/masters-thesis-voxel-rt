@@ -106,6 +106,9 @@ void readNumbers(const nlohmann::json& report, BenchmarkResult& result)
     set(ResultNumber::SceneMiB, scene ? std::optional(*scene / kMiB) : std::nullopt);
     set(ResultNumber::MemoryMiB, structure && scene ? std::optional((*structure + *scene) / kMiB) : std::nullopt);
     set(ResultNumber::BitsPerVoxel, bitsPerVoxel);
+    // Written since the three kinds of bits per voxel were named; an older file has none of them.
+    set(ResultNumber::StructureBitsPerVoxel, numberAt(run, {"bits_per_voxel", "structure"}));
+    set(ResultNumber::TotalBitsPerVoxel, numberAt(run, {"bits_per_voxel", "total"}));
     set(ResultNumber::BuildMs, cpu && gpu ? std::optional(*cpu + *gpu) : std::nullopt);
     set(ResultNumber::PrimitiveTestsPerHit,
         numberAt(report, {"summary", "ray_work", "mean_per_ray_with_hit", "primitive_tests"}));
@@ -128,7 +131,9 @@ constexpr std::array<ResultNumberInfo, kResultNumbers> kNumbers{{
     {ResultNumber::MemoryMiB, "memory_mib", "GPU memory, scene + search structure (MiB)", false, 1},
     {ResultNumber::StructureMiB, "structure_mib", "search structure (MiB)", false, 2},
     {ResultNumber::SceneMiB, "scene_mib", "scene (MiB)", false, 1},
-    {ResultNumber::BitsPerVoxel, "bits_per_voxel", "scene storage (bits/voxel)", false, 2},
+    {ResultNumber::BitsPerVoxel, "bits_per_voxel", "scene (bits/voxel)", false, 2},
+    {ResultNumber::StructureBitsPerVoxel, "structure_bits_per_voxel", "search structure (bits/voxel)", false, 2},
+    {ResultNumber::TotalBitsPerVoxel, "total_bits_per_voxel", "scene + search structure (bits/voxel)", false, 2},
     {ResultNumber::BuildMs, "build_ms", "build of the search structure (ms)", false, 1},
     {ResultNumber::PrimitiveTestsPerHit, "primitive_tests_per_hit", "primitive tests per hit", false, 2},
     {ResultNumber::CellsPerHit, "cells_per_hit", "cells walked per hit", false, 2},

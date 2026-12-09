@@ -691,6 +691,7 @@ int runInteractive(const Options& options)
         facts.width = options.width;
         facts.height = options.height;
         facts.rayOrder = static_cast<std::uint32_t>(pipeline->batch().order);
+        facts.rayCount = pipeline->batch().count();
         facts.rayAndHitBytes = pipeline->batch().memoryBytes();
         facts.deviceLocalBytes = context.info().deviceLocalBytes;
         facts.warpSize = context.info().subgroupSize;

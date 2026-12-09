@@ -25,6 +25,7 @@
     "tinyobjloader",
     "cgltf",
     "nativefiledialog-extended",
-    "stb"
+    "stb",
+    "miniz"
   ]
 }

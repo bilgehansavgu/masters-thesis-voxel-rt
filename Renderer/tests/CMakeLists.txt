@@ -41,6 +41,7 @@ target_link_libraries(thesis_tests PRIVATE
     thesis::encoding_bitmask
     thesis::metrics
     nlohmann_json::nlohmann_json
+    miniz::miniz
     Catch2::Catch2WithMain)
 target_compile_definitions(thesis_tests PRIVATE THESIS_DEFAULT_SHADER_DIR="${THESIS_SHADER_OUTPUT_DIR}")
 set_target_properties(thesis_tests PROPERTIES FOLDER "tests")

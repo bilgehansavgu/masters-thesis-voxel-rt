@@ -3,6 +3,7 @@
 #include "VoxelTestHelpers.h"
 
 #include "thesis/mesh/TriangleMesh.h"
+#include "thesis/voxel/CvoxImport.h"
 #include "thesis/voxel/MeshImport.h"
 #include "thesis/voxel/OctNormal.h"
 #include "thesis/voxel/Rebrick.h"
@@ -13,6 +14,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <miniz.h>
 
 #include <algorithm>
 #include <cmath>
@@ -22,6 +24,7 @@
 #include <iomanip>
 #include <optional>
 #include <queue>
+#include <span>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -522,4 +525,188 @@ TEST_CASE("mesh import writes the voxel file of the turned mesh", "[voxel]")
     CHECK_THROWS(voxel::importMesh(testFile("does_not_exist.ply"), voxel::MeshImportOptions{}));
     CHECK_THROWS(voxel::upAxisFromName("x"));
     CHECK(voxel::upAxisFromName("z") == voxel::UpAxis::Z);
+}
+
+namespace {
+
+// A .cvox scene of 20 x 5 x 17 voxels, built by hand: 2 x 1 x 2 chunks.
+// Chunk (0, 0, 0) is a parent. Its block (0, 0, 0) is a parent with voxels (0, 0, 0) and
+// (1, 1, 0); its block (1, 0, 0), voxels 4..7 x 0..3 x 0..3, is filled with one type.
+// Chunk (1, 0, 0) is filled with one type; only its part inside the scene counts: voxels
+// 16..19 x 0..4 x 0..15. The other two chunks are empty.
+voxel::CvoxContent handMadeCvox()
+{
+    voxel::CvoxContent content;
+    content.version = voxel::kCvoxVersion;
+    content.size = {20, 5, 17};
+    content.typeCount = 2;
+    content.chunks = {voxel::kCvoxStateParent << voxel::kCvoxStateShift | 0,
+                      voxel::kCvoxStateUniform << voxel::kCvoxStateShift | 1, 0, 0};
+    content.blocks.assign(64, 0);
+    content.blocks[0] = voxel::kCvoxStateParent << voxel::kCvoxStateShift | 0;
+    content.blocks[1] = voxel::kCvoxStateUniform << voxel::kCvoxStateShift | 1;
+    content.voxels.assign(32, 0);
+    content.voxels[0] = voxel::kCvoxVoxelFilled | 1; // voxel 0, low half
+    // Voxel 1 + 4 * 1 = 5 is the high half of pair 2. Its type bits must not matter.
+    content.voxels[2] = (voxel::kCvoxVoxelFilled | 0x7FFFu) << 16;
+    return content;
+}
+
+bool isHandMadeVoxel(const glm::uvec3& p)
+{
+    if (p == glm::uvec3(0, 0, 0) || p == glm::uvec3(1, 1, 0))
+        return true;
+    if (p.x >= 4 && p.x <= 7 && p.y <= 3 && p.z <= 3)
+        return true;
+    return p.x >= 16 && p.x <= 19 && p.y <= 4 && p.z <= 15;
+}
+
+// The bytes of the "data" entry of a .cvox file, written as ModelData.Save() of NAADF writes them.
+std::vector<std::uint8_t> cvoxBytes(const voxel::CvoxContent& content)
+{
+    std::vector<std::uint8_t> bytes;
+    const auto put = [&](auto value) {
+        const auto* raw = reinterpret_cast<const std::uint8_t*>(&value);
+        bytes.insert(bytes.end(), raw, raw + sizeof(value));
+    };
+    put(content.version);
+    put(static_cast<std::int32_t>(content.size.x));
+    put(static_cast<std::int32_t>(content.size.y));
+    put(static_cast<std::int32_t>(content.size.z));
+    put(static_cast<std::int32_t>(content.typeCount));
+    put(static_cast<std::uint32_t>(content.chunks.size()));
+    put(static_cast<std::uint32_t>(content.blocks.size()));
+    put(static_cast<std::uint32_t>(content.voxels.size() * 2));
+    for (std::uint32_t type = 0; type < content.typeCount; ++type) {
+        const std::string name = type == 0 ? "_" : "sand";
+        bytes.insert(bytes.end(), name.begin(), name.end());
+        bytes.push_back(0);
+        for (int i = 0; i < 6; ++i)
+            put(0.5f);
+        put(std::int32_t{1});
+        put(std::int32_t{0});
+        put(0.25f);
+    }
+    for (const auto* array : {&content.chunks, &content.blocks, &content.voxels}) {
+        for (const std::uint32_t value : *array)
+            put(value);
+    }
+    return bytes;
+}
+
+} // namespace
+
+TEST_CASE(".cvox scene gives the voxels its chunks, blocks and voxels hold", "[voxel]")
+{
+    const voxel::CvoxContent content = handMadeCvox();
+    std::vector<tests::GridVoxel> reference;
+    for (const std::uint32_t brickSize : {8u, 16u, 32u}) {
+        CAPTURE(brickSize);
+        std::uint64_t withoutNormal = 0;
+        const voxel::VoxelModel model = voxel::cvoxToVoxelModel(content, "hand", brickSize, &withoutNormal);
+        CHECK(model.grid.origin == glm::vec3(0.0f));
+        CHECK(model.grid.voxelSize == 1.0f);
+        CHECK(model.grid.size == (glm::uvec3(20, 5, 17) + (brickSize - 1)) / brickSize * brickSize);
+        // 2 single voxels, one block of 64, and the 4 x 5 x 16 voxels of the uniform chunk inside the scene.
+        CHECK(model.voxelCount() == 2 + 64 + 4 * 5 * 16);
+
+        const std::vector<tests::GridVoxel> voxels = tests::listVoxels(model);
+        for (const tests::GridVoxel& voxel : voxels) {
+            INFO("voxel " << voxel.position.x << ", " << voxel.position.y << ", " << voxel.position.z);
+            CHECK(isHandMadeVoxel(voxel.position));
+        }
+        // Voxels with every neighbour filled: 2 x 2 x 2 inside the block and 2 x 3 x 14 inside
+        // the chunk. Neighbours outside the scene count as empty.
+        CHECK(withoutNormal == 2 * 2 * 2 + 2 * 3 * 14);
+
+        const auto normalAt = [&](const glm::uvec3& position) {
+            const auto found = std::find_if(voxels.begin(), voxels.end(),
+                                            [&](const tests::GridVoxel& voxel) { return voxel.position == position; });
+            REQUIRE(found != voxels.end());
+            return voxel::decodeNormal(found->normal);
+        };
+        // A wall facing -x: only the neighbours at x - 1 are empty.
+        CHECK(glm::dot(normalAt({4, 1, 1}), glm::vec3(-1.0f, 0.0f, 0.0f)) > std::cos(glm::radians(1.5f)));
+        // The top of the block, facing +y.
+        CHECK(glm::dot(normalAt({5, 3, 1}), glm::vec3(0.0f, 1.0f, 0.0f)) > std::cos(glm::radians(1.5f)));
+        // The far end of the scene in x counts as empty, so the chunk's last column faces +x.
+        CHECK(glm::dot(normalAt({19, 2, 7}), glm::vec3(1.0f, 0.0f, 0.0f)) > std::cos(glm::radians(1.5f)));
+
+        // The voxels and normals do not depend on the brick size.
+        if (reference.empty())
+            reference = voxels;
+        CHECK(voxels == reference);
+    }
+}
+
+TEST_CASE(".cvox reader reads the data entry and the ZIP archive around it", "[voxel]")
+{
+    const voxel::CvoxContent content = handMadeCvox();
+    const std::vector<std::uint8_t> bytes = cvoxBytes(content);
+
+    const voxel::CvoxContent parsed = voxel::parseCvoxData(bytes);
+    CHECK(parsed.version == content.version);
+    CHECK(parsed.size == content.size);
+    CHECK(parsed.typeCount == content.typeCount);
+    CHECK(parsed.chunks == content.chunks);
+    CHECK(parsed.blocks == content.blocks);
+    CHECK(parsed.voxels == content.voxels);
+
+    // A ZIP archive written by miniz, which shares no code with the reader's own parsing.
+    const std::filesystem::path path = testFile("hand.cvox");
+    std::filesystem::remove(path);
+    REQUIRE(mz_zip_add_mem_to_archive_file_in_place(path.string().c_str(), "data", bytes.data(), bytes.size(), nullptr,
+                                                    0, MZ_DEFAULT_LEVEL));
+    const voxel::CvoxContent unzipped = voxel::readCvoxFile(path);
+    CHECK(unzipped.chunks == content.chunks);
+    CHECK(unzipped.voxels == content.voxels);
+
+    // importCvox() writes a voxel file with the model of cvoxToVoxelModel().
+    voxel::CvoxImportOptions options;
+    options.brickSize = 16;
+    options.output = testFile("hand-from-cvox.voxels");
+    const voxel::CvoxImportReport report = voxel::importCvox(path, options);
+    const voxel::VoxelModel loaded = voxel::loadVoxelModel(options.output);
+    CHECK(voxel::sameVoxels(loaded, voxel::cvoxToVoxelModel(content, "hand", 16)));
+    CHECK(loaded.name == "hand");
+    CHECK(report.voxels == loaded.voxelCount());
+    CHECK(report.sceneSize == content.size);
+}
+
+TEST_CASE(".cvox reader refuses damaged data", "[voxel]")
+{
+    const voxel::CvoxContent content = handMadeCvox();
+    const std::vector<std::uint8_t> bytes = cvoxBytes(content);
+
+    // Cut short.
+    CHECK_THROWS_AS(voxel::parseCvoxData(std::span(bytes).first(bytes.size() - 4)), std::runtime_error);
+    // Another version.
+    std::vector<std::uint8_t> otherVersion = bytes;
+    otherVersion[0] = 2;
+    CHECK_THROWS_AS(voxel::parseCvoxData(otherVersion), std::runtime_error);
+    // A chunk count that does not fit the size.
+    voxel::CvoxContent wrongCount = content;
+    wrongCount.chunks.push_back(0);
+    CHECK_THROWS_AS(voxel::parseCvoxData(cvoxBytes(wrongCount)), std::runtime_error);
+
+    // Indices past the end of their array, and the unused state 3.
+    voxel::CvoxContent badBlock = content;
+    badBlock.chunks[0] = voxel::kCvoxStateParent << voxel::kCvoxStateShift | 1;
+    CHECK_THROWS_AS(voxel::cvoxToVoxelModel(badBlock, "bad", 32), std::runtime_error);
+    voxel::CvoxContent badVoxel = content;
+    badVoxel.blocks[0] = voxel::kCvoxStateParent << voxel::kCvoxStateShift | 1;
+    CHECK_THROWS_AS(voxel::cvoxToVoxelModel(badVoxel, "bad", 32), std::runtime_error);
+    voxel::CvoxContent badState = content;
+    badState.blocks[1] = 3u << voxel::kCvoxStateShift;
+    CHECK_THROWS_AS(voxel::cvoxToVoxelModel(badState, "bad", 32), std::runtime_error);
+    CHECK_THROWS_AS(voxel::cvoxToVoxelModel(content, "bad", 12), std::invalid_argument);
+
+    // Not a ZIP archive, and no file at all.
+    const std::filesystem::path path = testFile("not-a-zip.cvox");
+    {
+        std::ofstream file(path, std::ios::binary);
+        file << "this is not a ZIP archive";
+    }
+    CHECK_THROWS_AS(voxel::readCvoxFile(path), std::runtime_error);
+    CHECK_THROWS_AS(voxel::readCvoxFile(testFile("does_not_exist.cvox")), std::runtime_error);
 }

@@ -166,7 +166,8 @@ The bar in the top left corner of the image opens or folds the three windows (a 
 button folds it too); **Image only (F)** folds them all, F again opens them. **Save (P)** writes
 the frame as a PNG with its legend (as `--screenshot` does) and a `.txt` with the command that
 renders it again, into the folder of the last image (first `Pictures/thesis_renderer`); with A/B on
-it also writes the B image. **Save as...** asks for the file.
+it also writes the B image. **Save as...** asks for the file. **CLI** copies the `thesis_renderer`
+command that reproduces the frame on screen (screenshot) or measures its scene (benchmark).
 
 **Image** (middle). Every view whose colours stand for values has its legend on the image: a
 colour bar with ticks for the count views and for the distance, named colour boxes for the two
@@ -185,34 +186,30 @@ view** (key V) shows the ray from the side. Another tracer records the same pixe
 the work of both. **Ray log** lists every recorded step. Lines behind the model are drawn faint:
 the window reads the distance to the surface of each pixel once each time the camera stops.
 
-**Measurements** (under the image):
+**Measurements** (under the image). **Pin baseline** on the tab bar snapshots the current speed,
+ray work, memory and encoding statistics so changing one setting in Settings shows apples-to-apples
+before-and-after deltas in a collapsible table:
 
-- *Timing*: quick live timing of every tracer at this camera (key M) and the stages of the frame
-  on screen. Window numbers, not thesis numbers.
-- *Work per ray*: the work of the rays in the frame, with a work view on: the mean over all rays
-  and over the rays with a hit, the 50th, 90th and 99th percentile, the most, and the warp use
-  (the work of all rays divided by the work their warps were busy for; 100 % means no ray waited
-  for another). Below: the share of the hits by cell kind, and of the rays by the largest mipmap
-  square skipped. The arrow of a row opens the inspector on the ray with the most. A click on a
-  row shows its histogram: rays per count, one bar per power of two, rays with and without a hit
-  stacked, the height on a log scale.
+- *Tracers*: quick live timing of every tracer at this camera (key M) with inline bars (and a tick
+  marking the memory-only baseline), relative speed ratios, search structure VRAM, build time, live
+  GPU clock/temperature/power, optional raw shader statistics, and a one-line frame breakdown.
+  Window numbers, not thesis numbers.
+- *Ray work*: per-ray work counters (`Per hit`, `All`, `p99`, `Max`, `Miss %`, `Warp use`; `p50`
+  and `p90` in tooltips), compact stacked bars for hit cell kind and mipmap skips, and a histogram
+  with `p50`/`p90`/`p99` markers and a `Rays` vs `Work share` toggle. Works in shaded views via
+  **Sample this frame** (or live with a work view 6 to =, C). The arrow opens the ray inspector on
+  the costliest ray.
+- *Data & memory*: unified `bits/voxel` budget (every scene GPU buffer plus the active search
+  structure), clickable encoding comparison, and compact stacked bars for generic encoding
+  statistics and analysis (matching `thesis_model report`), with an optional **Raw tables** view.
 - *Compare view*: the benchmark protocol twice at the current camera (mipmap off/on, or a second
-  tracer) on one frozen buffer of camera rays. Both runs get the same rays, and the hits are
-  compared with the rule of the agreement test, in a table: both hit, both miss, hit vs miss,
-  distance, face, touching, largest relative error. Both results files are saved together.
-  **Show** restores the camera, tracer and encoding of a row. The command line benchmark accepts
-  `--fixed-view` for a stationary camera; its default camera path is a full orbit.
-- *Scene*: the model (file, mesh, triangles, voxelization rule, grid, voxels), the encoded scene
-  (bricks, fill, memory, bits per voxel) and every table of the encoding's statistics and
-  analysis, the same numbers as `thesis_model report`, with the share of each part. **Keep as
-  reference** keeps these numbers as a column; open another model, encoding or brick size to see
-  the change, e.g. `lucy-2048` against `lucy-2048-conservative`.
-- *Tracers*: per tracer the memory of its search structure, the scratch memory and time of its
-  build, and the shader statistics the driver reports (e.g. registers).
-- *Memory*: every buffer of the scene, and the size of each encoding at this brick size.
-- *Command*: the `thesis_renderer` command that makes the frame on screen (screenshot) or measures
-  its scene (benchmark: an orbit at a camera preset, else a fixed view at this camera), with
-  buttons that copy them.
+  tracer) on one frozen buffer of camera rays, with a tolerance hit-agreement banner and side-by-side
+  speedup, work, warp use and memory. Both results files are saved together; **Show** restores a
+  row on screen. The command line benchmark accepts `--fixed-view` for a stationary camera; its
+  default camera path is a full orbit.
+- *Results*: visual analysis of benchmark result folders with numeric **Sweep curves** (plus
+  baseline normalization), spread-aware **Trade-off (Pareto)** scatter plots, categorical **Bar
+  charts**, and **Copy Markdown** / **Copy CSV** export.
 
 The **status bar** at the bottom always shows the model, the encoding settings, the brick size,
 the leaf size, the ray order, the camera, the tracer, the view, the trace time and whether vsync is on.

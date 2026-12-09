@@ -325,6 +325,13 @@ void ControlPanel::copyCommand(CommandForm form)
         return;
     copiedCommand_ = facts_.command(windowState(), form);
     ImGui::SetClipboardText(copiedCommand_.c_str());
+    tellUser(form == CommandForm::Screenshot ? "Copied screenshot command" : "Copied benchmark command");
+}
+
+void ControlPanel::requestWorkSample()
+{
+    if (!measuring() && activeTracer_ < facts_.tracers.size() && facts_.tracers[activeTracer_].countsWork)
+        sampleWorkOnce_ = true;
 }
 
 void ControlPanel::sceneRebuilt(PanelFacts facts)
@@ -380,6 +387,7 @@ void ControlPanel::setFacts(PanelFacts facts)
     rayLogLines_.clear();
     workSummary_.reset();
     workSummaryTime_ = {};
+    sampleWorkOnce_ = false;
     rememberEncodingSize();
     if (std::exchange(pickAfterReload_, false))
         picking_ = true;
@@ -446,7 +454,8 @@ void ControlPanel::selectTracer(std::size_t index)
     activeTracer_ = index;
     workSummary_.reset();
     workSummaryTime_ = {}; // the new tracer's summary with its first counted frame
-    depthVersion_ = 0;     // the depth came from the hits of the previous tracer (none for a baseline)
+    sampleWorkOnce_ = false;
+    depthVersion_ = 0; // the depth came from the hits of the previous tracer (none for a baseline)
     if (splitTracer_ == index)
         splitTracer_.reset();
     if (const char* reason = unavailableView(shading_.mode)) {
@@ -874,8 +883,11 @@ bool ControlPanel::wantsWorkSummary() const
 {
     // Only a frame of the active tracer that ran the counting shader left its work in the buffer;
     // after any other frame (e.g. the last of Quick timing) the buffer holds older work.
-    return resolve::showsWork(shading_.mode) && !measuring() && finishedFrame_ && finishedFrame_->countedWork &&
-           finishedFrame_->tracer == activeTracer_ &&
+    if (measuring() || !finishedFrame_ || !finishedFrame_->countedWork || finishedFrame_->tracer != activeTracer_)
+        return false;
+    if (sampleWorkOnce_)
+        return true;
+    return resolve::showsWork(shading_.mode) &&
            std::chrono::steady_clock::now() - workSummaryTime_ > std::chrono::seconds(1);
 }
 
@@ -884,6 +896,7 @@ void ControlPanel::recordWorkSummary(const RayWorkSummary& summary)
     workSummary_ = summary;
     workSummaryTime_ = std::chrono::steady_clock::now();
     workSummaryCameraVersion_ = finishedFrame_ ? finishedFrame_->cameraVersion : 0;
+    sampleWorkOnce_ = false;
     if (const std::optional<WorkCounter> counter = counterOf(shading_.mode); counter && autoRanges_) {
         // The end of the colour map at the 99th percentile of the rays with work: the few rays
         // above it show white, the rest spread over the map.
@@ -1350,6 +1363,12 @@ void ControlPanel::drawImageToolbar()
             }
         }
         ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::SmallButton("CLI"))
+            ImGui::OpenPopup("##cli popup");
+        wrappedTooltip("Copy the thesis_renderer command that reproduces this frame (screenshot) or measures it "
+                       "(benchmark).");
+        drawCliPopup();
     }
     ImGui::End();
     ImGui::PopStyleVar();

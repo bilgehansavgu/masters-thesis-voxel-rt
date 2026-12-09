@@ -152,6 +152,35 @@ RayWorkSummary::Means RayWorkSummary::means(std::size_t group) const
     return result;
 }
 
+RayWorkSummary::Means RayWorkSummary::meanPerRayWithoutHit() const
+{
+    const std::uint64_t misses = rays_ - raysWithHit_;
+    if (misses == 0) {
+        return {};
+    }
+    const auto mean = [&](WorkCounter counter) {
+        const CounterStats& stats = counters_[static_cast<std::size_t>(counter)];
+        return static_cast<double>(stats.sums[0] - stats.sums[1]) / static_cast<double>(misses);
+    };
+    Means result;
+    result.primitiveTests = mean(WorkCounter::PrimitiveTests);
+    result.cells = mean(WorkCounter::Cells);
+    result.runs = mean(WorkCounter::Runs);
+    result.structureSteps = mean(WorkCounter::StructureSteps);
+    result.mipmapCells = mean(WorkCounter::MipmapCells);
+    result.mipmapSkips = mean(WorkCounter::MipmapSkips);
+    result.cycles = mean(WorkCounter::Cycles);
+    return result;
+}
+
+std::optional<double> RayWorkSummary::missWorkShare(WorkCounter counter) const
+{
+    const CounterStats& stats = counters_[static_cast<std::size_t>(counter)];
+    if (stats.sums[0] == 0)
+        return std::nullopt;
+    return static_cast<double>(stats.sums[0] - stats.sums[1]) / static_cast<double>(stats.sums[0]);
+}
+
 std::uint32_t RayWorkSummary::costliestRay(WorkCounter counter) const
 {
     return counters_[static_cast<std::size_t>(counter)].mostRay;
@@ -188,6 +217,25 @@ std::array<std::uint64_t, RayWorkSummary::kOctaves> RayWorkSummary::octaves(Work
         const std::uint64_t start = binStart(bin);
         const std::size_t octave = start == 0 ? 0 : static_cast<std::size_t>(std::bit_width(start));
         result[std::min(octave, kOctaves - 1)] += bins[bin];
+    }
+    return result;
+}
+
+std::array<double, RayWorkSummary::kOctaves> RayWorkSummary::octaveWork(WorkCounter counter, bool withHit) const
+{
+    std::array<double, kOctaves> result{};
+    const CounterStats& stats = counters_[static_cast<std::size_t>(counter)];
+    const auto& bins = stats.bins[withHit ? 1 : 0];
+    for (std::size_t bin = 1; bin < kBins; ++bin) {
+        if (bins[bin] == 0)
+            continue;
+        const std::uint64_t start = binStart(bin);
+        const std::uint64_t end = std::min<std::uint64_t>(
+            bin + 1 < kBins ? binStart(bin + 1) - 1 : std::uint64_t{std::numeric_limits<std::uint32_t>::max()},
+            stats.most);
+        const double midpoint = 0.5 * (static_cast<double>(start) + static_cast<double>(std::max(start, end)));
+        const std::size_t octave = static_cast<std::size_t>(std::bit_width(start));
+        result[std::min(octave, kOctaves - 1)] += static_cast<double>(bins[bin]) * midpoint;
     }
     return result;
 }

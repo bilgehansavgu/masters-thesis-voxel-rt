@@ -96,6 +96,27 @@ TEST_CASE("Work summary gives percentiles, histogram and costliest ray", "[metri
     CHECK(without[7] == 18); // 65 .. 99, odd
 
     CHECK_FALSE(summary.warpUse(WorkCounter::StructureSteps).has_value()); // no warps given
+
+    // Miss means and miss work share: odd rays (1, 3, ..., 99) missed -> sum = 2500, total = 4950.
+    CHECK(summary.meanPerRayWithoutHit().structureSteps == Catch::Approx(50.0));
+    REQUIRE(summary.missWorkShare(WorkCounter::StructureSteps).has_value());
+    CHECK(*summary.missWorkShare(WorkCounter::StructureSteps) == Catch::Approx(2500.0 / 4950.0));
+    CHECK_FALSE(summary.missWorkShare(WorkCounter::Cells).has_value()); // total work is 0
+
+    // Work-weighted octaves: exact for counts 0..63, close approximation above.
+    const auto hitWork = summary.octaveWork(WorkCounter::StructureSteps, true);
+    const auto missWork = summary.octaveWork(WorkCounter::StructureSteps, false);
+    CHECK(hitWork[0] == 0.0);
+    CHECK(missWork[1] == Catch::Approx(1.0)); // ray 1 (miss)
+    CHECK(hitWork[2] == Catch::Approx(2.0));  // ray 2 (hit)
+    CHECK(missWork[2] == Catch::Approx(3.0)); // ray 3 (miss)
+    double summedHit = 0.0, summedMiss = 0.0;
+    for (std::size_t k = 0; k < RayWorkSummary::kOctaves; ++k) {
+        summedHit += hitWork[k];
+        summedMiss += missWork[k];
+    }
+    CHECK(summedHit == Catch::Approx(2450.0).epsilon(0.01));
+    CHECK(summedMiss == Catch::Approx(2500.0).epsilon(0.01));
 }
 
 TEST_CASE("A percentile in the top bin is the largest count, not the start of the bin", "[metrics]")

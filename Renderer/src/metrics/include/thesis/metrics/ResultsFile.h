@@ -29,19 +29,30 @@ struct CaseSetting {
 
 // The numbers of a results file that a chart can show. `key` names the number in plan files.
 enum class ResultNumber : std::size_t {
-    TraceMs,              // the median of the repeat medians: the number of the thesis
-    MemoryMiB,            // scene and search structure on the GPU
-    StructureMiB,         // the search structure of the tracer (for the GPU's own: its BVH)
-    SceneMiB,             // the buffers of the encoded scene
-    BuildMs,              // building the search structure, CPU and GPU
-    PrimitiveTestsPerHit, // counting variant: mean for a ray that hits
-    CellsPerHit,          // counting variant: mean for a ray that hits
+    TraceMs,                  // the median of the repeat medians: the number of the thesis
+    MraysPerSecond,           // primary rays traced per second (higher is faster)
+    MemoryMiB,                // scene and search structure on the GPU
+    StructureMiB,             // the search structure of the tracer (for the GPU's own: its BVH)
+    SceneMiB,                 // the buffers of the encoded scene
+    BitsPerVoxel,             // scene buffers x 8 / voxels
+    BuildMs,                  // building the search structure, CPU and GPU
+    PrimitiveTestsPerHit,     // counting variant: mean for a ray that hits
+    CellsPerHit,              // counting variant: mean for a ray that hits
+    StructureStepsPerHit,     // counting variant: mean outer structure steps for a ray that hits
+    RunsPerHit,               // counting variant: mean RLE runs tested for a ray that hits
+    MipmapSkipsPerHit,        // counting variant: mean mipmap squares skipped for a ray that hits
+    CellsP99,                 // counting variant: 99th percentile columns visited among active rays
+    WarpUseCellsPercent,      // counting variant: warp efficiency for columns visited (0 to 100 %)
+    WarpUsePrimitivesPercent, // counting variant: warp efficiency for boxes tested (0 to 100 %)
+    SpreadPercent,            // (slowest repeat - fastest repeat) / median (%), lower is cleaner
 };
-inline constexpr std::size_t kResultNumbers = 7;
+inline constexpr std::size_t kResultNumbers = 16;
 struct ResultNumberInfo {
     ResultNumber number;
     const char* key;   // "trace_ms"
     const char* label; // "trace time (ms)", for an axis
+    bool higherIsBetter = false;
+    int decimals = 3; // decimal places for tables
 };
 [[nodiscard]] std::span<const ResultNumberInfo> resultNumbers();
 // The number whose key is `key`, or none.
@@ -124,5 +135,48 @@ struct Sweep {
 // Throws std::logic_error if `choice.x` is not a numeric varying setting, or a varying setting
 // is neither held nor split.
 [[nodiscard]] Sweep makeSweep(std::span<const BenchmarkResult> results, const SweepChoice& choice);
+
+// Grouped bar chart over any varying setting (categorical or numeric), or over "tracer" itself
+// when no other setting varies (or when comparing tracers directly).
+struct CategorySweep {
+    std::vector<std::string> categories; // x-axis tick labels, in setting order
+    struct Series {
+        std::string label;
+        std::string tracer;
+        std::vector<std::optional<std::size_t>> points; // index into results, same index as categories
+    };
+    std::vector<Series> series;
+    struct Conflict {
+        std::string series;
+        std::string category;
+        std::vector<std::filesystem::path> files;
+    };
+    std::vector<Conflict> conflicts;
+};
+// `choice.x` may be any varying setting name, or "tracer". Every other varying setting must be
+// held or split.
+[[nodiscard]] CategorySweep makeCategorySweep(std::span<const BenchmarkResult> results, const SweepChoice& choice);
+
+// One point on a 2D trade-off scatter plot (e.g. Memory vs Trace time), tagged with whether it
+// lies on the non-dominated Pareto frontier.
+struct ParetoPoint {
+    std::size_t resultIndex = 0;
+    double x = 0.0;
+    double y = 0.0;
+    bool onFrontier = false;
+};
+// True for settings that describe the workload itself (model, camera, image size, GPU) rather
+// than a design choice (encoding, brick size, leaf size, ray order). A Pareto frontier is only
+// meaningful when workload settings are held constant.
+[[nodiscard]] bool isWorkloadSetting(std::string_view name);
+
+// Selects all results matching `held` and `tracerFilter` (empty: all tracers) that report both
+// `xMetric` and `yMetric`, and marks every non-dominated point using each metric's higherIsBetter
+// direction. For TraceMs, repeat-median intervals [fastestRepeatMs, slowestRepeatMs] are used so
+// two points whose repeat ranges overlap do not falsely dominate each other.
+[[nodiscard]] std::vector<ParetoPoint> computePareto(std::span<const BenchmarkResult> results, ResultNumber xMetric,
+                                                     ResultNumber yMetric,
+                                                     const std::map<std::string, std::string>& held = {},
+                                                     std::string_view tracerFilter = {});
 
 } // namespace thesis::metrics

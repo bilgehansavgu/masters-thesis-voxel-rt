@@ -582,7 +582,7 @@ void ControlPanel::drawEncodingSettings()
                             static_cast<double>(std::max<std::uint64_t>(facts_.voxelCount, 1)),
                         facts_.encodeMilliseconds);
     helpMarker((shown.name + ": " + shown.description +
-                "\nPer-buffer breakdown and sizes of other encodings are in Measurements -> Memory.")
+                "\nPer-buffer breakdown and sizes of other encodings are in Measurements -> Data & memory.")
                    .c_str());
 }
 
@@ -973,7 +973,7 @@ void ControlPanel::drawOutputSettings()
             warps ? std::format("A warp is {0} GPU threads executing together. Here one warp traces {0} neighbouring "
                                 "rays of the ray list (Rays -> Ray order), and stays busy until its slowest ray "
                                 "finishes.\nOn: each pixel shows its warp's maximum count (the true cost the GPU "
-                                "pays). Measurements -> Work per ray -> Warp use shows the fraction of that work rays "
+                                "pays). Measurements -> Ray work -> Warp use shows the fraction of that work rays "
                                 "actually needed.",
                                 facts_.warpSize)
                   : std::string(activeTracerWarps()

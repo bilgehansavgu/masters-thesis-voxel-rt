@@ -70,6 +70,10 @@ public:
     [[nodiscard]] std::uint64_t raysWithHit() const { return raysWithHit_; }
     [[nodiscard]] Means meanPerRay() const { return means(0); }
     [[nodiscard]] Means meanPerRayWithHit() const { return means(1); }
+    // Arithmetic mean over rays that missed (0 when every ray hit).
+    [[nodiscard]] Means meanPerRayWithoutHit() const;
+    // Share of all work of `counter` spent on rays that missed, 0 to 1. None when total work is 0.
+    [[nodiscard]] std::optional<double> missWorkShare(WorkCounter counter) const;
     // The largest count of any ray, for each counter.
     [[nodiscard]] const core::RayWork& most() const { return most_; }
     // Rays by the largest mipmap square that the walk skipped for them. [0]: no square skipped.
@@ -85,6 +89,9 @@ public:
     [[nodiscard]] double percentile(WorkCounter counter, double q) const;
     // Rays by octave of the count (kOctaves buckets), of the rays with a hit or without one.
     [[nodiscard]] std::array<std::uint64_t, kOctaves> octaves(WorkCounter counter, bool withHit) const;
+    // Approximate total work contributed by rays in each octave bucket (sum of bin count x bin
+    // midpoint), of the rays with a hit or without one. Exact up to 63, within ~1.5 % above.
+    [[nodiscard]] std::array<double, kOctaves> octaveWork(WorkCounter counter, bool withHit) const;
     // Work of all rays / (warp size x largest count of each warp), 0 to 1. None without warps,
     // without any work of this counter, and for the cycles (100 % by construction, see the .cpp).
     [[nodiscard]] std::optional<double> warpUse(WorkCounter counter) const;

@@ -1,0 +1,68 @@
+% Master Thesis LaTeX Entry Point
+% Replace scrbook with your official TUM chair class file if required.
+\documentclass[
+  11pt,
+  a4paper,
+  twoside,
+  openright,
+  bibliography=totoc,
+  numbers=noenddot
+]{scrbook}
+
+\input{preamble}
+
+% Toggle to \thesisdraftfalse before final submission to hide \todo boxes.
+\thesisdrafttrue
+
+\begin{document}
+
+\frontmatter
+
+\begin{titlepage}
+  \centering
+  \vspace*{1.5cm}
+  {\Large Technical University of Munich\par}
+  \vspace{0.3cm}
+  {\large School of Computation, Information and Technology\par}
+  \vspace{2.2cm}
+  {\huge\sffamily Compressed Voxel Bricks on Ray Tracing GPUs\par}
+  \vspace{0.6cm}
+  {\large Evaluating the 2012 Sample-Based Surface Format with Hardware BVHs and Software Search Structures\par}
+  \vspace{2.0cm}
+  {\large Master Thesis in Informatics\par}
+  \vspace{2.5cm}
+  \begin{tabular}{@{}ll@{}}
+    Author: & \todo{Insert full name} \\
+    Supervisor: & \todo{Insert professor name} \\
+    Advisor: & \todo{Insert advisor name} \\
+    Submission Date: & \todo{Insert submission date} \\
+  \end{tabular}
+  \vfill
+  {\small Generated from repository commit: \todo{Insert final clean git tag}\par}
+\end{titlepage}
+
+\cleardoublepage
+\input{chapters/00_abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\mainmatter
+
+\input{chapters/01_introduction}
+\input{chapters/02_background}
+\input{chapters/03_representation}
+\input{chapters/04_testbed}
+\input{chapters/05_evaluation}
+\input{chapters/06_discussion}
+\input{chapters/07_conclusion}
+
+\appendix
+\input{chapters/appendix_reproducibility}
+
+\backmatter
+\bibliographystyle{plainnat}
+\bibliography{bibliography}
+
+\end{document}

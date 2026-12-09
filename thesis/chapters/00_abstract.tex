@@ -1,0 +1,22 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+\todo{Rewrite this abstract last, after you freeze the final clean-commit numbers and finish Chapters 1 to 7.}
+
+High-resolution surface models often exceed GPU memory and waste rasterization work when triangles shrink below one pixel.
+Reichl et al.\ (2012) solved this problem with a compact voxel brick format~\cite{reichl2012hybrid}.
+Each brick projects onto one 2D primary grid and a 1D run-length indirection buffer.
+Modern GPUs now include dedicated hardware ray tracing units (RT cores) that traverse bounding volume hierarchies (BVHs) in fixed-function silicon.
+
+This thesis evaluates how well the 2012 voxel brick format runs on a modern RT-capable GPU.
+We compare the GPU hardware BVH against custom software search structures (uniform grid, sparse octree, and SAH binary BVH) inside one controlled Vulkan and Slang test bench.
+Every tracer reads the same ray buffer, runs the same brick intersection shader, and writes to the same hit buffer.
+We design two concrete bit layouts (\code{inline} and \code{split}) and add an uncompressed \code{bitmask} baseline.
+We also test 2D min/max height mipmaps, sub-brick leaf boxes, and scanline versus tiled ray order.
+
+Preliminary measurements on an NVIDIA RTX 4070 Laptop GPU using Lucy 8192 (56.73 million voxels) show three clear patterns.
+First, hardware ray queries beat every software tracer, and their lead grows with model resolution and hit rate.
+Second, the 2D min/max mipmap cuts visited cells by up to eight times, but it slows down close views because dependent reads stall warps.
+Third, sub-brick $8^3$ leaf boxes inside $32^3$ bricks offload empty-space skipping to the RT cores.
+That split beats both whole $32^3$ bricks and native $8^3$ bricks.
+\preliminarynote{Update all numbers in this abstract once the clean final benchmark run finishes.}

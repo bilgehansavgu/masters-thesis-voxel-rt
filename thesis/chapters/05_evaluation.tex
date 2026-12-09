@@ -1,0 +1,136 @@
+\chapter{Evaluation}
+\label{ch:evaluation}
+
+This chapter reports our memory and timing experiments on the 2012 voxel brick format across all six research questions.
+Every table and vector figure is generated automatically from saved JSON files in \code{Renderer/results/} by \code{thesis/scripts/build\_data.py}.
+\preliminarynote{Only the step-3 ablation suite came from a clean git commit (1767088). Model reports, ray-order runs, leaf-box runs, and SER runs came from dirty commits and must be regenerated from one clean commit with \code{final\_thesis\_plan.json} before submission. See \code{thesis/RESULTS\_AUDIT.md}.}
+
+\section{Experimental Setup and Datasets}
+\label{sec:eval-setup}
+
+All benchmarks ran on a plugged-in laptop equipped with an NVIDIA GeForce RTX 4070 Laptop GPU (8 GiB GDDR6 VRAM, 2520 MHz boost clock, 105 W power limit) running Windows with the High Performance power plan.
+Every frame traces $1920 \times 1080$ primary pinhole camera rays (2,073,600 rays per frame).
+
+We evaluate the Stanford Lucy statue~\cite{stanford_lucy} (28,055,742 triangles) voxelized with the \code{sampled} rule at two resolutions:
+
+\begin{itemize}
+  \item Lucy 2048: grid $1216 \times 2048 \times 704$ with 3,539,806 occupied voxels across 5,369 bricks at size $32^3$.
+  \item Lucy 8192: grid $4800 \times 8192 \times 2752$ with 56,727,672 occupied voxels across 93,970 bricks at size $32^3$ (1.84\% brick occupancy).
+\end{itemize}
+
+Camera orbits circle the model at fixed distance factors relative to the scene radius: \code{standard} ($1.0\times$, 5.5\% of rays hit) and \code{close} ($0.35\times$, 24.0\% of rays hit).
+\todo{Add additional models (for example Stanford Dragon or David) and the \code{near} ($0.18\times$) orbit after running \code{final\_thesis\_plan.json}.}
+
+\section{Memory Footprint and Encoding Analysis (RQ3)}
+\label{sec:eval-memory}
+
+\Cref{tab:memory-lucy} and \Cref{fig:memory-lucy8192} compare total GPU memory and bits per voxel across all five encodings at brick size $32^3$.
+
+\input{tables/tab_memory_lucy}
+\input{figures/fig_memory_lucy8192}
+
+Moving 16-bit normals out of the primary grid cuts total memory on Lucy 8192 from 377.0 MiB (\code{brick2012\_inline}) to 305.2 MiB (\code{brick2012\_split}).
+In bits per voxel, memory drops from 55.75 to 45.13.
+That 19.0\% reduction happens because the cell array shrinks by exactly half (from 367.1 MiB to 183.5 MiB) and \code{EMPTY} cells no longer waste normal bits.
+
+At brick size $32^3$, \code{brick2012\_split} uses 37.0\% less memory than the uncompressed \code{bitmask} baseline (484.6 MiB, 71.66 bits/voxel).
+Adding the 4-level 2D min/max mipmap costs 60.9 MiB on Lucy 8192 (9.01 bits/voxel), which keeps \code{brick2012\_split\_mip} (366.1 MiB) smaller than \code{brick2012\_inline} without mipmaps.
+At brick sizes $16^3$ and $8^3$, this memory advantage vanishes (\Cref{sec:rep-bitmask}).
+At those smaller sizes, the $N \times N$ primary grid no longer beats $N^3 / 8$ raw occupancy bits.
+
+\todo{Insert timed \code{bitmask} comparison results and a View 9 screenshot (hit cell kinds, reproducing Reichl et al.\ Fig.~7) from \code{thesis/figures/screenshots/}.}
+
+\section{Hardware BVH Versus Software Search Structures (RQ1)}
+\label{sec:eval-tracers}
+
+\Cref{tab:tracers-main} and \Cref{fig:tracer-comparison} compare \code{hardware} against all three software search structures on Lucy 8192 at brick size $32^3$ (\code{brick2012\_split}).
+Both also show the \code{null} memory-traffic floor.
+
+\input{tables/tab_tracers_main}
+\input{figures/fig_tracer_comparison}
+
+The hardware ray query tracer (\code{hardware}) is the fastest tracer in every tested scene.
+On the \code{standard} orbit (5.5\% hit rate), \code{hardware} traces a frame in 0.938 ms (2,211 Mrays/s), ahead of \code{software\_octree} (1.149 ms), \code{software\_bvh} (1.235 ms), and \code{software\_grid} (1.777 ms).
+On the \code{close} orbit (24.0\% hit rate), the gap widens sharply: \code{hardware} finishes in 1.131 ms (1,833 Mrays/s), compared to 1.876 ms for \code{software\_octree}, 2.372 ms for \code{software\_bvh}, and 3.920 ms for \code{software\_grid}.
+
+The \code{null} tracer takes 0.429 ms (close) to 0.458 ms (standard) just to read 32-byte rays and write 16-byte misses.
+With primary camera rays, global ray and hit bandwidth sets a high floor on total frame time.
+
+Among the software tracers, \code{software\_octree} beats \code{software\_bvh} on both orbits while using six times less structure memory (0.92 MiB versus 5.74 MiB) and building eight times faster (8.2 ms versus 65.8 ms).
+Even though \code{software\_bvh} tests fewer primitives per hit (1.51 versus 2.67), it takes more outer steps (51.78 versus 30.68) and reads wider 32-byte nodes.
+Meanwhile, the GPU builds its hardware BVH in only 0.5 ms (3.36 MiB).
+
+\section{Ray Queries Versus RT Pipeline and SER (RQ2)}
+\label{sec:eval-ser}
+
+\Cref{tab:ser-pipeline} compares inline ray queries against the Vulkan ray tracing pipeline and both NVIDIA SER variants at brick size $32^3$.
+
+\input{tables/tab_ser_pipeline}
+
+Inline ray queries (\code{hardware}) remain faster than every ray tracing pipeline variant across all tested views.
+On Lucy 8192 close views (\code{brick2012\_split}), the plain RT pipeline takes 1.578 ms compared to 1.085 ms for inline ray queries.
+Enabling SER narrows the pipeline overhead significantly: \code{hardware\_pipeline\_reorder\_hit} drops to 1.312 ms and \code{hardware\_pipeline\_reorder\_box} drops to 1.183 ms.
+
+On sparse \code{standard} views (5.5\% hit rate), \code{hardware\_pipeline\_reorder\_box} actually runs slower than the plain pipeline (1.141 ms versus 1.086 ms on \code{b32/l32}).
+Primary camera rays already exhibit high spatial coherence.
+When few rays hit geometry, the extra front-to-back box loop and thread-reordering pass cost more than they save.
+\todo{Add clean-commit RT pipeline and SER measurements with \code{tiles} ray order and, if in scope, incoherent secondary rays.}
+
+\section{Min/Max Mipmap Empty-Space Skipping (RQ4)}
+\label{sec:eval-mipmap}
+
+\Cref{tab:mipmap-ablation} and \Cref{fig:mipmap-crossover} show the effect of turning on the 2D min/max height mipmap for \code{hardware} across brick sizes and camera orbits.
+
+\input{tables/tab_mipmap}
+\input{figures/fig_mipmap_crossover}
+
+Across every configuration, the mipmap works as designed at the algorithmic level.
+On Lucy 8192 at brick size $32^3$, visited primary-grid cells per hitting ray drop by eight times (from 16.50 to 2.05 on \code{standard}, and from 16.27 to 2.00 on \code{close}).
+Every hitting ray skips an average of 3.22 to 3.32 mipmap squares and cuts RLE run tests by more than three times.
+
+Trace time reveals a sharp crossover.
+On the \code{standard} orbit of Lucy 8192 at brick size $32^3$, the mipmap cuts \code{hardware} trace time by 24.4\% (from 1.015 ms to 0.767 ms).
+On the \code{close} orbit and on smaller bricks, the exact same mipmap slows down every tracer: on Lucy 8192 \code{close} at brick size $32^3$, \code{hardware} slows down by 15.5\% (1.205 ms to 1.392 ms), and on Lucy 2048 \code{close} it slows down by 48.1\% (0.807 ms to 1.195 ms).
+
+Diagnostic fixed-view runs (\code{20261122-1033\_mipmap\_warp\_use}) rule out warp divergence as the primary cause: on Lucy 8192 close views, cell warp utilization actually rises from 31.3\% to 41.7\% with the mipmap on, yet trace time still worsens.
+Multi-level pyramid lookups replace sequential 2D DDA cell reads with dependent memory reads (pointer chasing across mip levels) and higher register pressure.
+When hit rates are high in close views, those stalled memory chains outweigh the savings from visiting fewer cells.
+\todo{Insert a View \code{=} screenshot showing the largest skipped mipmap squares on Lucy 8192.}
+
+\section{Sub-Brick Leaf Boxes: Brick Size Versus Leaf Size (RQ5)}
+\label{sec:eval-leaves}
+
+\Cref{tab:leaf-boxes} and \Cref{fig:leaf-boxes} test decoupling brick encoding size from acceleration-structure leaf size on Lucy 8192 (\code{standard} orbit, \code{brick2012\_inline}, \code{rows} order).
+
+\input{tables/tab_leaf_boxes}
+\input{figures/fig_leaf_boxes}
+
+Splitting $32^3$ bricks into $8^3$ leaf AABBs (\code{b32/l8}) drops \code{hardware} trace time from 0.966 ms (\code{b32/l32}) to 0.670 ms (3,096 Mrays/s), a 30.6\% speedup.
+In addition, \code{b32/l8} beats native $8^3$ bricks (\code{b8/l8}, 0.770 ms) by 13.0\%.
+The same pattern holds for \code{hardware\_pipeline} (1.086 ms down to 0.707 ms) and \code{software\_bvh} (1.269 ms down to 0.918 ms).
+Moving empty-space culling from the shader DDA loop into the hardware BVH cuts visited primary-grid cells from 16.50 down to 4.29.
+That approach avoids the mipmap latency penalty completely.
+
+By contrast, \code{software\_octree} slows down sharply as leaf size shrinks inside $32^3$ bricks (from 1.130 ms at \code{b32/l32} to 1.837 ms at \code{b32/l8}).
+The octree builds one cell per parent brick, so each outer cell lists many sub-brick leaves.
+As a result, \code{primitive\_tests} per hit jumps from 2.58 to 42.08.
+\todo{Add clean-commit \code{leaf\_boxes} measurements on \code{close} orbit, \code{tiles} ray order, and \code{brick2012\_split}, plus a View 3 screenshot comparing \code{b32/l32} and \code{b32/l8}.}
+
+\section{Ray Ordering and Warp Coherence (RQ6)}
+\label{sec:eval-rayorder}
+
+\Cref{tab:ray-order} and \Cref{fig:ray-order} compare scanline \code{rows} against $8 \times 4$ \code{tiles} on close orbits at brick size $32^3$.
+
+\input{tables/tab_ray_order}
+\input{figures/fig_ray_order}
+
+Switching from \code{rows} to \code{tiles} leaves every work counter identical because the renderer traces the exact same set of camera rays.
+Even so, tiled ray order packs each 32-lane warp into a compact $8 \times 4$ screen patch and cuts close-view trace times substantially:
+
+\begin{itemize}
+  \item On Lucy 2048 close views, \code{hardware} drops by 25.0\% (0.823 ms to 0.617 ms), \code{software\_octree} drops by 28.3\% (1.061 ms to 0.761 ms), and \code{software\_bvh} drops by 31.0\% (1.292 ms to 0.891 ms).
+  \item On Lucy 8192 close views, \code{software\_octree} drops by 21.7\% (1.820 ms to 1.425 ms), \code{software\_grid} drops by 24.4\% (3.700 ms to 2.799 ms), and \code{software\_bvh} drops by 16.8\% (2.151 ms to 1.789 ms).
+\end{itemize}
+
+On sparse \code{standard} views (5.5\% hit rate), tiled ray order yields smaller gains or slight overhead because most warps miss the statue completely under either layout.
+\todo{Insert a View 6 warp-max heatmap screenshot comparing \code{rows} versus \code{tiles} on Lucy 8192.}

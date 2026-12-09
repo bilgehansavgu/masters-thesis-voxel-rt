@@ -1,0 +1,63 @@
+% Shared packages, colors, and helper macros for the master thesis.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[american]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.8cm]{geometry}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage[nameinlink,noabbrev]{cleveref}
+\usepackage{listings}
+
+% Colorblind-safe Okabe-Ito palette matching thesis/scripts/build_data.py
+\definecolor{thesisBlue}{HTML}{0072B2}
+\definecolor{thesisCyan}{HTML}{56B4E9}
+\definecolor{thesisGreen}{HTML}{009E73}
+\definecolor{thesisAmber}{HTML}{E69F00}
+\definecolor{thesisOrange}{HTML}{D55E00}
+\definecolor{thesisPurple}{HTML}{CC79A7}
+\definecolor{thesisGray}{HTML}{6E7781}
+\definecolor{todoBg}{HTML}{FFF4CC}
+\definecolor{todoBorder}{HTML}{C46B00}
+\definecolor{prelimBg}{HTML}{FDE8E8}
+\definecolor{prelimBorder}{HTML}{C82D4D}
+
+% Draft flag: set \thesisdraftfalse in main.tex before final submission.
+\newif\ifthesisdraft
+\thesisdrafttrue
+
+\newcommand{\todo}[1]{%
+  \ifthesisdraft
+    \par\noindent\fcolorbox{todoBorder}{todoBg}{%
+      \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small\sffamily TODO: #1}%
+    }\par\medskip
+  \fi
+}
+
+\newcommand{\preliminarynote}[1]{%
+  \ifthesisdraft
+    \par\noindent\fcolorbox{prelimBorder}{prelimBg}{%
+      \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small\sffamily PRELIMINARY DATA: #1}%
+    }\par\medskip
+  \fi
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{thesisGray!40},
+  columns=fullflexible
+}

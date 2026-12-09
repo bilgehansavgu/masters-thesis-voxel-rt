@@ -19,8 +19,10 @@
 #include <vector>
 
 using thesis::metrics::BenchmarkResult;
+using thesis::metrics::computePareto;
 using thesis::metrics::fixedSettings;
 using thesis::metrics::kBenchmarkSchema;
+using thesis::metrics::makeCategorySweep;
 using thesis::metrics::makeSweep;
 using thesis::metrics::readBenchmarkResult;
 using thesis::metrics::readResultsFolder;
@@ -221,4 +223,120 @@ TEST_CASE("A results file gives its costs, and a set of results its fixed condit
     CHECK(has("model"));
     CHECK(has("encoding"));
     CHECK_FALSE(has("brick size"));
+}
+
+TEST_CASE("Extended metrics, categorical sweeps, and Pareto frontiers", "[metrics]")
+{
+    const std::filesystem::path folder = emptyFolder("results_pareto");
+    const auto writeRich = [&](const std::string& name, const std::string& tracer, const std::string& encoding,
+                               int brick, double traceMs, double structMiB, double sceneMiB, double bpv,
+                               double warpCells) {
+        nlohmann::json file = benchmarkFile(tracer, encoding, brick, {traceMs}, traceMs);
+        file["run"]["prepare"] = {{"memory_bytes", structMiB * 1048576.0}, {"cpu_ms", 1.0}, {"gpu_ms", 2.0}};
+        file["run"]["scene"]["memory"] = {{"total_bytes", sceneMiB * 1048576.0}, {"bits_per_voxel", bpv}};
+        file["summary"]["mrays_per_second"] = 2073.6 / traceMs;
+        file["summary"]["trace_ms"]["spread_between_repeats_percent"] = 0.8;
+        file["summary"]["ray_work"] = {
+            {"mean_per_ray_with_hit",
+             {{"primitive_tests", 2.0},
+              {"cells", 5.0},
+              {"structure_steps", 12.0},
+              {"runs", 0.5},
+              {"mipmap_skips", 1.5}}},
+            {"percentiles_of_rays_with_work", {{"cells", {{"p99", 24.0}}}}},
+            {"warp_use", {{"cells", warpCells}, {"primitive_tests", 0.4}}},
+        };
+        writeJson(folder / (name + ".json"), file);
+    };
+
+    // Frontier points in (MemoryMiB, TraceMs):
+    //   fast_big:   100 MiB, 1.0 ms (frontier: fastest)
+    //   mid_ok:      60 MiB, 1.5 ms (frontier: balanced)
+    //   dominated:   80 MiB, 2.0 ms (dominated by mid_ok on both axes)
+    //   tiny_slow:   30 MiB, 3.0 ms (frontier: smallest)
+    writeRich("fast_big", "tracer_a", "enc_a", 8, 1.0, 20.0, 80.0, 62.0, 0.35);
+    writeRich("mid_ok", "tracer_a", "enc_b", 16, 1.5, 10.0, 50.0, 48.0, 0.45);
+    writeRich("dominated", "tracer_b", "enc_a", 16, 2.0, 20.0, 60.0, 55.0, 0.20);
+    writeRich("tiny_slow", "tracer_b", "enc_b", 32, 3.0, 5.0, 25.0, 32.0, 0.55);
+
+    const std::vector<BenchmarkResult> results = readResultsFolder(folder).results;
+    REQUIRE(results.size() == 4);
+
+    // Verify all newly extracted numbers on one file.
+    const auto fastIt = std::ranges::find_if(results, [](const auto& r) { return r.traceMs == Catch::Approx(1.0); });
+    REQUIRE(fastIt != results.end());
+    CHECK(fastIt->number(ResultNumber::MraysPerSecond) == Catch::Approx(2073.6));
+    CHECK(fastIt->number(ResultNumber::BitsPerVoxel) == Catch::Approx(62.0));
+    CHECK(fastIt->number(ResultNumber::StructureStepsPerHit) == Catch::Approx(12.0));
+    CHECK(fastIt->number(ResultNumber::RunsPerHit) == Catch::Approx(0.5));
+    CHECK(fastIt->number(ResultNumber::MipmapSkipsPerHit) == Catch::Approx(1.5));
+    CHECK(fastIt->number(ResultNumber::CellsP99) == Catch::Approx(24.0));
+    CHECK(fastIt->number(ResultNumber::WarpUseCellsPercent) == Catch::Approx(35.0));
+    CHECK(fastIt->number(ResultNumber::WarpUsePrimitivesPercent) == Catch::Approx(40.0));
+    CHECK(fastIt->number(ResultNumber::SpreadPercent) == Catch::Approx(0.8));
+
+    // Lower-is-better on both axes: MemoryMiB vs TraceMs.
+    const auto pareto = computePareto(results, ResultNumber::MemoryMiB, ResultNumber::TraceMs);
+    REQUIRE(pareto.size() == 4);
+    // Ordered by ascending X (30, 60, 80, 100).
+    CHECK(pareto[0].x == Catch::Approx(30.0));
+    CHECK(pareto[0].onFrontier);
+    CHECK(pareto[1].x == Catch::Approx(60.0));
+    CHECK(pareto[1].onFrontier);
+    CHECK(pareto[2].x == Catch::Approx(80.0));
+    CHECK_FALSE(pareto[2].onFrontier); // dominated by (60, 1.5)
+    CHECK(pareto[3].x == Catch::Approx(100.0));
+    CHECK(pareto[3].onFrontier);
+
+    // Mixed direction: lower MemoryMiB vs higher MraysPerSecond (same non-dominated set!).
+    const auto mixed = computePareto(results, ResultNumber::MemoryMiB, ResultNumber::MraysPerSecond);
+    REQUIRE(mixed.size() == 4);
+    CHECK(mixed[0].onFrontier);
+    CHECK(mixed[1].onFrontier);
+    CHECK_FALSE(mixed[2].onFrontier);
+    CHECK(mixed[3].onFrontier);
+
+    // Categorical sweep over non-numeric "encoding" setting.
+    const auto cat = makeCategorySweep(results, {"encoding", {{"brick size", "16"}}, {}, ""});
+    CHECK(cat.categories == std::vector<std::string>{"enc_a", "enc_b"});
+    CHECK(cat.series.size() == 2);
+
+    // Workload settings vs design choices.
+    CHECK(thesis::metrics::isWorkloadSetting("model"));
+    CHECK(thesis::metrics::isWorkloadSetting("camera distance"));
+    CHECK(thesis::metrics::isWorkloadSetting("image"));
+    CHECK(thesis::metrics::isWorkloadSetting("GPU"));
+    CHECK_FALSE(thesis::metrics::isWorkloadSetting("encoding"));
+    CHECK_FALSE(thesis::metrics::isWorkloadSetting("brick size"));
+    CHECK_FALSE(thesis::metrics::isWorkloadSetting("leaf size"));
+    CHECK_FALSE(thesis::metrics::isWorkloadSetting("ray order"));
+}
+
+TEST_CASE("Pareto frontier keeps points whose repeat-median intervals overlap", "[metrics]")
+{
+    const std::filesystem::path folder = emptyFolder("results_pareto_spread");
+    const auto writePoint = [&](const std::string& name, const std::string& tracer, double memMiB,
+                                std::vector<double> repeats, double medianMs) {
+        nlohmann::json file = benchmarkFile(tracer, "enc_a", 16, std::move(repeats), medianMs);
+        file["run"]["prepare"] = {{"memory_bytes", 0.0}, {"cpu_ms", 0.0}, {"gpu_ms", 0.0}};
+        file["run"]["scene"]["memory"] = {{"total_bytes", memMiB * 1048576.0}};
+        writeJson(folder / (name + ".json"), file);
+    };
+
+    // At identical 50 MiB: A [0.98, 1.04] and B [1.00, 1.06] overlap -> neither provably dominates.
+    // C [1.10, 1.15] is strictly slower than both -> dominated.
+    writePoint("a", "tracer_a", 50.0, {0.98, 1.01, 1.04}, 1.01);
+    writePoint("b", "tracer_b", 50.0, {1.00, 1.03, 1.06}, 1.03);
+    writePoint("c", "tracer_c", 50.0, {1.10, 1.12, 1.15}, 1.12);
+
+    const std::vector<BenchmarkResult> results = readResultsFolder(folder).results;
+    const auto pareto = computePareto(results, ResultNumber::MemoryMiB, ResultNumber::TraceMs);
+    REQUIRE(pareto.size() == 3);
+    for (const auto& p : pareto) {
+        const std::string& tracer = results[p.resultIndex].tracer;
+        if (tracer == "tracer_a" || tracer == "tracer_b")
+            CHECK(p.onFrontier);
+        else
+            CHECK_FALSE(p.onFrontier);
+    }
 }

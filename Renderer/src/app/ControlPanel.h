@@ -10,6 +10,7 @@
 #include "thesis/encoding/Encoding.h"
 #include "thesis/encoding/StatisticsTable.h"
 #include "thesis/metrics/RayWorkSummary.h"
+#include "thesis/metrics/SystemInfo.h"
 #include "thesis/voxel/MeshImport.h"
 #include "thesis/voxel/VoxelFile.h"
 
@@ -127,7 +128,8 @@ struct PanelFacts {
     std::uint32_t height = 0;
     std::uint32_t rayOrder = 0; // where the ray of a pixel is in the ray list: THESIS_RAY_ORDER_*
     std::uint64_t rayAndHitBytes = 0;
-    std::uint32_t warpSize = 32; // threads the GPU runs together (gpu::DeviceInfo::subgroupSize)
+    std::uint64_t deviceLocalBytes = 0; // total GPU VRAM (gpu::DeviceInfo::deviceLocalBytes)
+    std::uint32_t warpSize = 32;        // threads the GPU runs together (gpu::DeviceInfo::subgroupSize)
 };
 
 // "Save image": where the frame goes, and the command that renders it again (into a .txt file
@@ -155,8 +157,8 @@ struct SaveImageRequest {
 };
 
 // The tabs of the Measurements window, in their order.
-enum class MeasurementsTab { Timing, WorkPerRay, CompareView, Scene, Tracers, Memory, Command, Results };
-inline constexpr std::size_t kMeasurementsTabs = 8;
+enum class MeasurementsTab { Tracers, RayWork, DataMemory, CompareView, Results };
+inline constexpr std::size_t kMeasurementsTabs = 5;
 
 // The windows around the image that can fold away, to give the image the room.
 enum class PanelWindow : std::size_t { Settings, Inspector, Measurements };
@@ -328,10 +330,15 @@ public:
         results_.open(folder);
         wantedTab_ = MeasurementsTab::Results;
     }
-    // "Keep as reference" in Measurements, Scene: the numbers of the scene on screen become the
-    // column that the next scenes are compared with.
-    void keepSceneReference();
-    [[nodiscard]] bool hasSceneReference() const { return sceneReference_.has_value(); }
+    // "Pin baseline" in Measurements: snapshots current speed, ray work, memory, and encoding
+    // statistics so subsequent changes show live before -> after cause-and-effect deltas.
+    void pinBaseline();
+    void clearPinnedBaseline() { pinned_.reset(); }
+    [[nodiscard]] bool hasPinnedBaseline() const { return pinned_.has_value(); }
+    // Runs a single counting frame (without changing the visual view) to populate Ray work.
+    void requestWorkSample();
+    // Live GPU health snapshot (clocks, temperature, power), updated roughly once per second.
+    void recordGpuTelemetry(metrics::GpuTelemetry telemetry) { gpuTelemetry_ = std::move(telemetry); }
     void selectView(resolve::ShadingMode mode);
     // Count views: each pixel shows the largest count of its warp. Ignored for a tracer whose
     // warps do not follow the ray list.
@@ -407,11 +414,11 @@ public:
     [[nodiscard]] std::uint32_t wantedRayOrder() const { return wantedRayOrder_; }
     // What the frame on screen is made of: the input of "Copy as command".
     [[nodiscard]] WindowState windowState() const;
-    // True when this frame must run the counting variant of the tracer: a work view is on, or
-    // the ray inspector looks at a ray.
+    // True when this frame must run the counting variant of the tracer: a work view is on, a
+    // one-shot work sample was requested, or the ray inspector looks at a ray.
     [[nodiscard]] bool countWork() const
     {
-        return (resolve::showsWork(shading_.mode) || (inspectedPixel_ && !lesson_)) && !measuring();
+        return (resolve::showsWork(shading_.mode) || sampleWorkOnce_ || (inspectedPixel_ && !lesson_)) && !measuring();
     }
     // The shading of the active tracer's frame.
     [[nodiscard]] resolve::ShadingParams shading() const { return shadingFor(activeTracer_); }
@@ -549,16 +556,16 @@ private:
     void drawInspector();
     void drawRayWalk();
     void drawRayLog();
-    // ControlPanelMeasurements.cpp: timing, work of the rays, comparison, memory, command.
+    // ControlPanelMeasurements.cpp: tracers (timing + build + shader stats), ray work, data &
+    // memory, fixed-view comparison, and offline benchmark results.
     void drawMeasurements();
-    void drawTiming();
+    void drawPinnedComparison(); // compact Metric | Pinned | Now | Change table when expanded
+    void drawTracersTab();
     void drawWorkSummary();
+    void drawDataMemoryTab();
     void drawComparison();
-    void drawScene();       // the model, the encoded scene and the statistics of the encoding
-    void drawTracerFacts(); // memory, build and shader statistics of each tracer
-    void drawMemory();
-    void drawCommand();
     void drawResults() { results_.draw(); }
+    void drawCliPopup(); // copy screenshot / benchmark command popover from the image toolbar
     // ControlPanelStatusBar.cpp: one line under everything.
     void drawStatusBar();
 
@@ -614,17 +621,45 @@ private:
     std::optional<ViewComparison> result_;
     std::uint32_t resultBrickSize_ = 0;
     std::uint32_t resultLeafSize_ = 0;
-    // "Keep as reference" in Measurements, Scene: the numbers of an earlier scene, by
-    // "<section>/<row>", shown beside those of the scene on screen.
-    struct SceneReference {
-        struct Value {
+    // "Pin baseline" in Measurements: snapshots current scene, memory, ray work, and trace time
+    // so changing one knob in Settings shows the full cause-and-effect trade-off live.
+    struct PinnedBaseline {
+        struct SceneValue {
             std::optional<double> number; // none: a row of text, e.g. the voxelization rule
             std::string text;             // as the row read then
         };
-        std::string label; // which scene: model, encoding, brick size
-        std::map<std::string, Value> values;
+        struct WorkSnapshot {
+            double hitRatePercent = 0.0;
+            std::array<double, metrics::kWorkCounters> meanAll{};
+            std::array<double, metrics::kWorkCounters> meanHit{};
+            std::array<double, metrics::kWorkCounters> p50{};
+            std::array<double, metrics::kWorkCounters> p99{};
+            std::array<std::optional<double>, metrics::kWorkCounters> warpUse{};
+            std::array<std::optional<double>, metrics::kWorkCounters> missShare{};
+        };
+        std::string label;
+        std::string sceneLabel;
+        std::string tracerName;
+        std::string tracerLabel;
+        std::uint64_t sceneBytes = 0;
+        std::uint64_t structureBytes = 0;
+        std::uint64_t voxelCount = 0;
+        std::uint32_t primitiveCount = 0;
+        double sceneBitsPerVoxel = 0.0;
+        double totalBitsPerVoxel = 0.0;
+        std::map<std::string, SceneValue> sceneValues;
+        std::optional<WorkSnapshot> work;
+        std::optional<double> traceMs;
+        bool traceFromQuickTiming = false;
     };
-    std::optional<SceneReference> sceneReference_;
+    std::optional<PinnedBaseline> pinned_;
+    bool showPinnedTable_ = false;
+    bool showShaderStats_ = false;
+    bool sampleWorkOnce_ = false;
+    bool histogramWorkShare_ = false;
+    bool showRawSceneTables_ = false;
+    bool showAgreementDetails_ = false;
+    metrics::GpuTelemetry gpuTelemetry_;
     std::optional<MeasurementsTab> wantedTab_; // selectMeasurementsTab(), until the next frame shows it
     bool layoutBuilt_ = false;
     // The image area (the central node of the dock layout), in ImGui coordinates.

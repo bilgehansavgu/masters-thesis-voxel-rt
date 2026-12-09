@@ -121,6 +121,30 @@ public:
         return std::nullopt;
     }
 
+    GpuTelemetry telemetry() const
+    {
+        GpuTelemetry out;
+        if (!available()) {
+            return out;
+        }
+        out.available = true;
+        unsigned value = 0;
+        int pstate = 0;
+        if (getClock_ && getClock_(device_, kClockGraphics, &value) == 0)
+            out.graphicsClockMhz = value;
+        if (getClock_ && getClock_(device_, kClockMemory, &value) == 0)
+            out.memoryClockMhz = value;
+        if (getTemperature_ && getTemperature_(device_, kTemperatureGpu, &value) == 0)
+            out.temperatureC = value;
+        if (getPower_ && getPower_(device_, &value) == 0)
+            out.powerDrawW = value / 1000.0;
+        if (getPowerLimit_ && getPowerLimit_(device_, &value) == 0)
+            out.powerLimitW = value / 1000.0;
+        if (getPState_ && getPState_(device_, &pstate) == 0)
+            out.performanceState = "P" + std::to_string(pstate);
+        return out;
+    }
+
     nlohmann::json snapshot() const
     {
         if (!available()) {
@@ -242,6 +266,15 @@ nlohmann::json captureGpuState()
     return Nvml::instance().snapshot();
 #else
     return {{"available", false}};
+#endif
+}
+
+GpuTelemetry captureGpuTelemetry()
+{
+#if defined(_WIN32)
+    return Nvml::instance().telemetry();
+#else
+    return {};
 #endif
 }
 

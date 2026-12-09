@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,9 +17,18 @@ namespace thesis::app {
 struct ViewMeasurement {
     std::string tracer, encoding;
     std::filesystem::path file;
-    double medianMs, spreadPercent, cellsPerRay, skipsPerRay;
-    bool settled;
-    std::uint64_t sceneBytes, structureBytes;
+    double medianMs = 0.0;
+    double spreadPercent = 0.0;
+    double cellsPerRay = 0.0;
+    double skipsPerRay = 0.0;
+    double primitiveTestsPerHit = 0.0;
+    double cellsPerHit = 0.0;
+    std::optional<double> warpUseCells;
+    std::optional<double> structureStepsPerHit;
+    double hitRatePercent = 0.0;
+    bool settled = false;
+    std::uint64_t sceneBytes = 0;
+    std::uint64_t structureBytes = 0;
 };
 struct ViewComparison {
     core::OrbitCamera camera;

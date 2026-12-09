@@ -439,11 +439,33 @@ static int benchmark(const Options& options, ViewComparison* comparison = nullpt
         }
         sinks.endRun(summary);
         if (comparison) {
-            const auto& mean = summary.at("ray_work").at("mean_per_ray");
-            comparison->rows.push_back({tracerName, built.encoding, fileSink.path(), medianMs, spreadPercent,
-                                        mean.at("cells").get<double>(), mean.at("mipmap_skips").get<double>(),
-                                        warmup.traceStable && (warmup.clockStable || !warmup.clockMhz),
-                                        gpuScene.memoryBytes(), tracer->memoryBytes()});
+            ViewMeasurement row;
+            row.tracer = tracerName;
+            row.encoding = built.encoding;
+            row.file = fileSink.path();
+            row.medianMs = medianMs;
+            row.spreadPercent = spreadPercent;
+            row.settled = warmup.traceStable && (warmup.clockStable || !warmup.clockMhz);
+            row.sceneBytes = gpuScene.memoryBytes();
+            row.structureBytes = tracer->memoryBytes();
+            if (summary.contains("ray_work")) {
+                const auto& work = summary.at("ray_work");
+                const auto& mean = work.at("mean_per_ray");
+                const auto& hitMean = work.at("mean_per_ray_with_hit");
+                row.cellsPerRay = mean.at("cells").get<double>();
+                row.skipsPerRay = mean.at("mipmap_skips").get<double>();
+                row.primitiveTestsPerHit = hitMean.at("primitive_tests").get<double>();
+                row.cellsPerHit = hitMean.at("cells").get<double>();
+                if (hitMean.contains("structure_steps") && hitMean.at("structure_steps").is_number())
+                    row.structureStepsPerHit = hitMean.at("structure_steps").get<double>();
+                if (work.contains("warp_use") && work.at("warp_use").is_object() &&
+                    work.at("warp_use").contains("cells") && work.at("warp_use").at("cells").is_number())
+                    row.warpUseCells = work.at("warp_use").at("cells").get<double>();
+                const double totalRays = work.at("rays").get<double>();
+                if (totalRays > 0.0)
+                    row.hitRatePercent = 100.0 * work.at("rays_with_hit").get<double>() / totalRays;
+            }
+            comparison->rows.push_back(std::move(row));
         }
 
         const std::string clockText = warmup.clockMhz ? std::to_string(*warmup.clockMhz) : "n/a";

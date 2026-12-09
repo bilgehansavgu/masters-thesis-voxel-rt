@@ -21,6 +21,7 @@
 #include "thesis/gpu/Image.h"
 #include "thesis/mesh/TriangleMesh.h"
 #include "thesis/metrics/Sinks.h"
+#include "thesis/metrics/SystemInfo.h"
 #include "thesis/profiling/Profiling.h"
 #include "thesis/voxel/MeshImport.h"
 #include "thesis/voxel/VoxelFile.h"
@@ -375,16 +376,20 @@ public:
         steps_.push_back([](ControlPanel& panel) { panel.setVsync(!panel.wantsVsync()); });
         steps_.push_back([](ControlPanel& panel) { panel.setVsync(!panel.wantsVsync()); });
         steps_.push_back([](ControlPanel& panel) { panel.selectView(resolve::ShadingMode::Shaded); });
-        // Every tab of Measurements, each drawn for a frame. The Scene tab last, with this scene kept
-        // as the reference, so the model change below draws it with the reference column.
+        // Every tab of Measurements, each drawn for a frame. Then pin this baseline on Data & memory,
+        // sample one work frame from Shaded view, and move to another model so the pinned diff draws.
         for (std::size_t tab = 0; tab < kMeasurementsTabs; ++tab)
             steps_.push_back(
                 [tab](ControlPanel& panel) { panel.selectMeasurementsTab(static_cast<MeasurementsTab>(tab)); });
         steps_.push_back([](ControlPanel& panel) {
-            panel.selectMeasurementsTab(MeasurementsTab::Scene);
-            panel.keepSceneReference();
-            if (!panel.hasSceneReference())
-                throw std::runtime_error("Keep as reference kept no numbers");
+            panel.selectMeasurementsTab(MeasurementsTab::RayWork);
+            panel.requestWorkSample();
+        });
+        steps_.push_back([](ControlPanel& panel) {
+            panel.selectMeasurementsTab(MeasurementsTab::DataMemory);
+            panel.pinBaseline();
+            if (!panel.hasPinnedBaseline())
+                throw std::runtime_error("Pin baseline kept no numbers");
         });
         // The next model of the list, and back.
         if (facts.models.size() > 1) {
@@ -687,6 +692,7 @@ int runInteractive(const Options& options)
         facts.height = options.height;
         facts.rayOrder = static_cast<std::uint32_t>(pipeline->batch().order);
         facts.rayAndHitBytes = pipeline->batch().memoryBytes();
+        facts.deviceLocalBytes = context.info().deviceLocalBytes;
         facts.warpSize = context.info().subgroupSize;
         facts.command = commandWriter;
 
@@ -792,6 +798,7 @@ int runInteractive(const Options& options)
     };
     metrics::TracySink tracySink;
     std::uint64_t frameIndex = 0;
+    auto lastTelemetryPoll = std::chrono::steady_clock::time_point{};
     std::optional<std::future<BuiltRequest>> loading;
     std::shared_ptr<WorkerProgress> progress; // of `loading`
     int exitCode = 0;
@@ -809,6 +816,13 @@ int runInteractive(const Options& options)
         // Closed while minimised: pollEvents() returns with a window of size 0, which no frame can use.
         if (window.shouldClose())
             break;
+
+        const auto now = std::chrono::steady_clock::now();
+        if (lastTelemetryPoll == std::chrono::steady_clock::time_point{} ||
+            now - lastTelemetryPoll >= std::chrono::seconds(1)) {
+            panel.recordGpuTelemetry(metrics::captureGpuTelemetry());
+            lastTelemetryPoll = now;
+        }
 
         // The previous frame has finished on the GPU, so its timings can be read.
         if (presenter.waitForPreviousFrame()) {

@@ -28,8 +28,8 @@
 
 public struct Ray
 {
-    public float3 origin;
-    public float  tMin;
+    public float3 origin; // 12B
+    public float  tMin; // 4B fills the gap before byte 16
     public float3 direction;
     public float  tMax;
 };

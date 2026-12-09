@@ -1,0 +1,52 @@
+\chapter{Discussion and Limitations}
+\label{ch:discussion}
+
+This chapter synthesizes how dedicated ray tracing silicon changes the design of the 2012 voxel brick format.
+It also reviews the diagnostic value of our interactive visualizer and states the limits of this study.
+
+\section{Architectural Shift: 2012 GTX 680 Versus Modern RT GPUs}
+\label{sec:disc-shift}
+
+One core shift connects every measurement in \Cref{ch:evaluation}: dedicated RT cores invert the cost balance between outer search and inner brick traversal.
+On a 2012 GTX 680 without RT cores, software tree traversal was expensive.
+As a result, Reichl et al.\ used large $32^3$ bricks and pushed empty-space skipping into a 2D min/max mipmap inside each brick~\cite{reichl2012hybrid}.
+
+On a current RTX 4070 Laptop GPU, the optimal choices reverse along five axes:
+
+\begin{enumerate}
+  \item Outer search: Hardware BVH traversal beats custom software octrees, grids, and BVHs while building in sub-millisecond GPU time.
+  \item Empty-space skipping: Tighter $8^3$ leaf AABBs in the hardware BVH (\code{b32/l8}) beat the 2D min/max mipmap. RT cores cull empty sub-cubes without stalling shader warps on dependent pyramid reads.
+  \item Bit layout: Splitting normals out of the primary grid (\code{brick2012\_split}) saves 19\% VRAM over \code{inline} and 37\% over \code{bitmask} at brick size $32^3$ without hurting trace time.
+  \item Hardware API: Inline ray queries in a compute shader beat ray tracing pipelines and SER on coherent primary rays. Compute shaders keep warp-aligned $8 \times 4$ tiling and avoid pipeline stage overhead.
+  \item Memory floor: Primary rays transfer 48 bytes per pixel through VRAM. As a result, the \code{null} traffic floor (0.43 ms to 0.46 ms) takes a large share of total hardware trace time on sparse views.
+\end{enumerate}
+
+Our bit-width analysis also suggests a promising next compression step: an 8-bit cell word for $32^3$ bricks in \code{split} layout (2-bit tag plus 6-bit height or small local pointer) can cut memory further toward roughly 31 bits per voxel.
+\todo{Verify the exact byte math for the proposed 8-bit $32^3$ split layout if you keep this paragraph.}
+
+\section{Diagnostic Value of the Interactive Inspector}
+\label{sec:disc-inspector}
+
+Building a live diagnostic window alongside the headless benchmark paid off directly during investigation.
+Three findings came from visual inspection before quantitative confirmation:
+
+\begin{itemize}
+  \item Vsync clock drops: Live timing showed distorted tracer rankings with vsync on because the laptop GPU dropped from 2520 MHz to roughly 800 MHz between frames.
+  \item Mipmap latency diagnosis: Per-warp heatmaps and warp utilization summaries proved that the close-view mipmap slowdown was not caused by warp divergence.
+  \item Exact traversal debugging: The 128 KiB single-ray GPU log exposed off-by-one brick boundary errors and verified that mipmap skipping visits identical hits to unskipped DDA walks.
+\end{itemize}
+
+\todo{Include a short note on whether your supervisor approves presenting the interactive window as teaching material.}
+
+\section{Threats to Validity and Limitations}
+\label{sec:disc-limitations}
+
+Five clear limits bound the claims of this thesis:
+
+\begin{enumerate}
+  \item Single GPU architecture: Every timing came from one NVIDIA Ada Lovelace mobile GPU (RTX 4070 Laptop, 8 GiB VRAM). Desktop GPUs with wider memory buses or AMD RDNA RT units can shift the balance between \code{null} bandwidth and traversal time.
+  \item Coherent primary rays: Current benchmarks trace pinhole camera rays only. Incoherent secondary rays (ambient occlusion, shadows, path tracing) stress the search structure much harder and give NVIDIA SER a stronger chance to beat inline ray queries.
+  \item Static in-core scenes: Unlike Reichl et al.\ (2012), our test bench holds all bricks in GPU memory at one finest resolution without level-of-detail switching or out-of-core streaming.
+  \item Vulkan instead of OptiX: Our ray tracing pipeline mirrors the OptiX execution model (intersection shader and SER), but we did not benchmark a native OptiX backend.
+  \item AI-assisted code workflow: AI coding assistants wrote large parts of the C++ and Vulkan code in \code{Renderer/}. The author defined every architecture rule, checked every change with automated Catch2 proofs, and studied the codebase directly. We state this workflow openly under university rules.
+\end{enumerate}

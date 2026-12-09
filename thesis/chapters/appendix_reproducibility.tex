@@ -1,0 +1,38 @@
+\chapter{Reproducibility and Build Commands}
+\label{app:reproducibility}
+
+This appendix lists the exact commands to build the test bench, run automated proofs, and execute the final benchmark plan.
+It also lists the commands that regenerate every table, plot, and screenshot.
+
+\section{Building and Testing the Renderer}
+
+Run these commands from the \code{Renderer/} folder with Visual Studio 2022, CMake 3.28 or newer, the Vulkan SDK, and \code{VCPKG\_ROOT} installed:
+
+\begin{lstlisting}
+cmake --preset vs2022
+cmake --build --preset release
+ctest --preset release
+\end{lstlisting}
+
+Every Catch2 test suite (\code{TestEncodings}, \code{TestBrickTracing}, \code{TestAgreement}, \code{TestShaderLayouts}, \code{architecture\_check}, and \code{format\_check}) must pass before you collect thesis numbers.
+
+\section{Running the Clean Final Benchmark Plan}
+
+Plug the laptop into wall power, set the Windows power plan to High Performance, and close all other GPU applications.
+Then run the clean benchmark plan from \code{Renderer/}:
+
+\begin{lstlisting}
+python scripts/run_benchmarks.py ../thesis/scripts/final_thesis_plan.json
+\end{lstlisting}
+
+After the benchmark finishes, regenerate every LaTeX table, PGFPlots figure, SVG preview, and audit check from the repository root:
+
+\begin{lstlisting}
+python thesis/scripts/build_data.py --strict
+\end{lstlisting}
+
+\section{Reproducing Qualitative Screenshots}
+
+Every qualitative screenshot uses \code{thesis\_renderer.exe --screenshot}, which saves the rendered PNG with its color legend beside a matching \code{.txt} file containing the exact reproducing command.
+Store each PNG and command file inside \code{thesis/figures/screenshots/}.
+\todo{List the final verbatim command for every screenshot figure included in Chapters 3, 4, and 5.}

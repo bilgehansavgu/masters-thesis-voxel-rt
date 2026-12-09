@@ -1,0 +1,118 @@
+\chapter{Voxel Brick Representation}
+\label{ch:representation}
+
+This chapter specifies how triangle meshes become compact GPU buffers.
+Every bit field, struct size, and buffer binding matches the shared C++ and Slang headers in \code{Renderer/shared/include/thesis/shared/}.
+
+\section{Offline Voxelization and Normal Quantization}
+\label{sec:rep-voxelization}
+
+The offline tool \code{thesis\_model} reads a triangle mesh (PLY, OBJ, or glTF) and builds a sparse voxel model (\code{VoxelModel.h}).
+A user selects the grid resolution along the longest mesh axis (for example 2048 or 8192) and one of two voxelization rules in \code{Voxelizer.cpp}.
+The \code{sampled} rule matches the orthogonal depth-peeling concept of Reichl et al.~\cite{reichl2012hybrid}.
+The \code{conservative} rule marks every voxel that any triangle touches.
+
+Each occupied voxel stores one surface normal quantized to 16 bits with octahedral encoding~\cite{cigolle2014normals}.
+The CPU encoder (\code{OctNormal.cpp}) projects the unit normal onto an octahedron and folds the lower hemisphere onto the 2D square.
+The GPU decoder (\code{normals.slang}) unpacks the normal with branchless arithmetic only once per winning ray hit.
+We group occupied voxels into non-empty cubic bricks of size $N \times N \times N$, where $N \in \{8, 16, 32\}$.
+
+\section{Primary Axis Selection and Column Extraction}
+\label{sec:rep-columns}
+
+For each non-empty brick, \code{ColumnBrick.cpp} sums the absolute components of all voxel normals inside the brick.
+The axis with the largest sum becomes the primary axis ($X$, $Y$, or $Z$).
+This rule matches Section~3.2 of Reichl et al.~\cite{reichl2012hybrid}.
+Projecting the brick along this axis yields an $N \times N$ primary grid of columns.
+
+Each column falls into one of three kinds, coded by a 2-bit tag in \code{Brick2012.h}:
+
+\begin{itemize}
+  \item \code{EMPTY} (\code{00}): The column contains zero occupied voxels.
+  \item \code{HEIGHT} (\code{01}): The column contains exactly one occupied voxel at height $h \in [0, N - 1]$.
+  \item \code{POINTER} (\code{10}): The column contains two or more voxels packed as ascending run-length spans in the indirection buffer.
+\end{itemize}
+
+On Lucy 8192 at brick size $32^3$ (56,727,672 voxels across 93,970 bricks), 54,744,262 columns are \code{HEIGHT} cells and only 834,916 columns are \code{POINTER} cells.
+In other words, 98.5\% of all non-empty columns behave like a single-layer height field.
+Our encoder also measures an oracle axis that minimizes pointer cells per brick.
+The normal-sum rule of Reichl et al.\ matches the optimal axis on 98.3\% of bricks (all but 1,586 of 93,970 bricks).
+
+\section{Concrete Bit Layouts: Inline Versus Split}
+\label{sec:rep-bitlayouts}
+
+Reichl et al.\ described the two-level primary grid and indirection buffer conceptually but did not publish exact bit widths~\cite{reichl2012hybrid}.
+We design and compare two concrete GPU bit layouts defined in \code{Brick2012.h}.
+Both layouts share a 16-byte \code{BrickRecord} per brick.
+Each record packs brick coordinates (10 bits per axis), the 2-bit primary axis, and base offsets for cells, indirection, and attributes.
+
+In \code{brick2012\_inline}, each cell in the $N \times N$ primary grid is a 32-bit word:
+
+\begin{itemize}
+  \item \code{HEIGHT} cell: 2-bit tag (\code{01}), 6-bit height ($0 \dots 63$), 16-bit octahedral normal, and 8 unused bits.
+  \item \code{POINTER} cell: 2-bit tag (\code{10}) and a 30-bit word offset into the 16-bit indirection buffer.
+  \item Indirection entry: one or more 16-bit run words followed directly by one 16-bit normal per voxel in the column.
+\end{itemize}
+
+In \code{brick2012\_split}, each cell in the primary grid shrinks by half to a 16-bit word by moving all normals into a separate \code{attributes} buffer (binding 13):
+
+\begin{itemize}
+  \item \code{HEIGHT} cell: 2-bit tag (\code{01}), 6-bit height, and 8 unused bits.
+  \item \code{POINTER} cell: 2-bit tag (\code{10}) and a 14-bit local word offset relative to the brick indirection base.
+  \item Indirection header: the first $N$ 16-bit words store per-row prefix sums of \code{HEIGHT} cells so \code{primitiveAttributes()} can locate a \code{HEIGHT} normal with one row scan.
+  \item Pointer indirection entry: one 16-bit index to the first voxel normal in \code{attributes}, followed by the 16-bit run words.
+\end{itemize}
+
+Both layouts use the same 16-bit run word: bits 0 to 5 store the starting height, bits 6 to 11 store $\text{length} - 1$, and bit 12 (\code{THESIS\_RUN\_LAST\_BIT}) marks the final run of the column.
+Traversal never reads normals until \code{ClosestHit::finish()} picks one winning hit.
+As a result, \code{brick2012\_split} halves primary-grid cache traffic and removes unused attribute space in \code{EMPTY} cells.
+\todo{Insert a clean TikZ bit-field diagram comparing inline (32-bit cell) and split (16-bit cell) side by side.}
+
+\section{Intra-Brick Traversal and 2D Min/Max Mipmaps}
+\label{sec:rep-traversal}
+
+Every tracer tests a brick through one shared Slang function, \code{intersectPrimitive()}, implemented in \code{shaders/common/brick2012.slang}.
+The function clips the ray against the primitive AABB and transforms the clipped segment into brick-local $(u, v, h)$ coordinates.
+Then it walks columns in front-to-back order with a 2D DDA.
+For each visited column, the shader computes the ray height interval $[h_{\text{enter}}, h_{\text{exit}}]$ across that cell.
+A \code{HEIGHT} cell hits if its single voxel interval $[h, h + 1]$ overlaps the ray height span.
+A \code{POINTER} cell loops over its RLE runs until a run overlaps $[h_{\text{enter}}, h_{\text{exit}}]$ or \code{THESIS\_RUN\_LAST\_BIT} ends the list.
+
+The \code{\_mip} encodings (\code{brick2012\_inline\_mip} and \code{brick2012\_split\_mip}) append a 2D min/max height pyramid to each brick (binding 14, \code{brick2012\_mipmap.slang}).
+Each pyramid has $\log_2(N) - 1$ levels covering $2^L \times 2^L$ column squares ($L = 1 \dots 4$ for $N = 32$).
+Each pyramid entry packs a 6-bit lowest height and a 6-bit highest height into one 16-bit word, with sentinel \code{0x3F} for empty squares.
+A brick stores $(N^2 - 4) / 3$ mipmap words: 40 bytes at $N = 8$, 168 bytes at $N = 16$, and 680 bytes at $N = 32$.
+During traversal, the shader checks the current mipmap square against the ray height interval across that square.
+If the ray passes completely above or below the square, the DDA leaps over the entire $2^L \times 2^L$ block in one step.
+It then climbs back up pyramid levels with \code{firstbithigh}.
+
+\section{Sub-Brick Leaf Boxes}
+\label{sec:rep-leaves}
+
+Large $32^3$ bricks amortize per-brick headers and pack surfaces compactly, but their coarse bounding boxes contain substantial empty volume around curved geometry.
+To decouple storage compression from traversal granularity, \code{Brick2012Encoding.cpp} supports a configurable \code{leaf\_size} parameter ($L \le N$, where $L$ is a power of two).
+
+When $L < N$, the encoder encodes the primary grid, indirection buffer, and attributes once at brick size $N$.
+It then subdivides each $N^3$ brick into non-empty $L^3$ sub-cubes and emits one tight world-space AABB per occupied sub-cube into \code{primitiveBounds}.
+Every leaf sub-cube stores a copy of its parent \code{BrickRecord}.
+Because \code{intersectPrimitive()} always clips the ray to \code{gPrimitiveBounds[primitiveIndex]}, the exact same brick shader walks only the columns inside that leaf box.
+The mipmap offset formula \code{cellBase / (N * N)} remains valid for every leaf because all leaves of one brick share the same \code{cellBase}.
+
+\section{The Uncompressed Bitmask Baseline}
+\label{sec:rep-bitmask}
+
+To measure whether the 2012 format actually saves memory, we include an uncompressed \code{bitmask} encoding (\code{BitmaskShared.h}, \code{BitmaskEncoding.cpp}).
+Each $N^3$ brick stores raw 1-bit-per-voxel occupancy ($N^3 / 8$ bytes) with columns always aligned along the $X$ axis.
+Normals for occupied voxels sit tightly packed in a separate 16-bit buffer indexed by per-row prefix sums and hardware \code{popcount}.
+During traversal (\code{shaders/primitives/bitmask/primitive.slang}), each 2D DDA step builds a bitmask for the ray height interval.
+One bitwise \code{AND} and \code{firstbitlow} or \code{firstbithigh} then find the first hit voxel.
+
+Comparing raw occupancy against the 2012 primary grid explains the memory crossover across brick sizes:
+
+\begin{itemize}
+  \item At $N = 8$: \code{bitmask} uses 64 bytes per brick, whereas \code{brick2012\_split} uses 128 bytes for its $8 \times 8$ cell grid.
+  \item At $N = 16$: both formats use 512 bytes per brick before indirection overhead.
+  \item At $N = 32$: \code{bitmask} uses 4,096 bytes per brick, whereas \code{brick2012\_split} uses 2,048 bytes (half the footprint).
+\end{itemize}
+
+As a result, the 2012 column format beats a raw occupancy bitmask in memory only at brick size $32^3$.

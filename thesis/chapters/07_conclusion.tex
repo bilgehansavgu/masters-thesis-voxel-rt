@@ -1,0 +1,32 @@
+\chapter{Conclusion and Future Work}
+\label{ch:conclusion}
+
+\todo{Update every number in this chapter once the clean final benchmark suite finishes.}
+
+\section{Summary of Findings}
+\label{sec:conc-answers}
+
+This thesis tested the 2012 voxel brick format of Reichl et al.~\cite{reichl2012hybrid} on a modern RT GPU inside a Vulkan test bench.
+Our experiments answer all six research questions:
+
+\begin{enumerate}
+  \item \code{RQ1}: Hardware ray queries beat our software octree, binary SAH BVH, and uniform grid in every test. On Lucy 8192 close views, hardware reaches 1.131 ms versus 1.876 ms for the best software tracer.
+  \item \code{RQ2}: Inline ray queries outperform the Vulkan ray tracing pipeline on primary rays. NVIDIA SER cuts close-view pipeline time from 1.578 ms to 1.183 ms, but compute-shader ray queries remain fastest (1.085 ms).
+  \item \code{RQ3}: Our \code{brick2012\_split} layout uses 45.13 bits/voxel on Lucy 8192 at brick size $32^3$. It saves 19\% over \code{inline} and 37\% over \code{bitmask}. At brick size $16^3$ and $8^3$, \code{bitmask} ties or beats the 2012 primary grid in size.
+  \item \code{RQ4}: The 2D min/max mipmap cuts visited cells by up to eight times and speeds up sparse far views by 24\%. On close views, dependent memory reads slow down tracing by 15\% to 48\%.
+  \item \code{RQ5}: Sub-brick $8^3$ leaf AABBs inside $32^3$ bricks (\code{b32/l8}) offload empty-space skipping to the RT cores. Hardware ray queries speed up by 30.6\% (0.670 ms) and beat native $8^3$ bricks (0.770 ms).
+  \item \code{RQ6}: Ordering primary rays in $8 \times 4$ screen tiles keeps exact work per ray identical. Close-view trace times drop by 17\% to 31\% on software tracers and up to 25\% on hardware ray queries.
+\end{enumerate}
+
+\section{Future Work}
+\label{sec:conc-future}
+
+Five concrete extensions build directly on this test bench:
+
+\begin{enumerate}
+  \item Incoherent secondary rays: Add shadow, ambient occlusion, and multi-bounce workloads to test whether NVIDIA SER overtakes inline ray queries when warp coherence breaks down.
+  \item Additional models and brick resolutions: Benchmark Stanford Dragon, David, and conservative voxelizations across clean commits to measure how surface complexity affects pointer-cell density.
+  \item Compact 8-bit split cells: Prototype an 8-bit primary-grid cell word for $32^3$ bricks to push memory usage close to 31 bits per voxel.
+  \item Level of detail and streaming: Reintroduce the multi-resolution octree brick hierarchy of Reichl et al.\ so multi-billion-triangle meshes fit within 8 GiB VRAM.
+  \item Native OptiX plugin: Implement an OptiX tracer behind \code{ITracer} to compare Vulkan ray tracing pipelines against CUDA and OptiX driver code generation directly.
+\end{enumerate}

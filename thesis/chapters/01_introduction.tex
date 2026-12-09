@@ -1,0 +1,64 @@
+\chapter{Introduction}
+\label{ch:introduction}
+
+\todo{Polish this chapter last so every claim matches your frozen final benchmark numbers.}
+
+\section{Motivation}
+\label{sec:motivation}
+
+Dense triangle meshes strain the rasterization pipeline when individual triangles become smaller than a single screen pixel.
+In that regime, the GPU shades many sub-pixel fragments and wastes memory bandwidth on geometry that later gets occluded.
+Sample-based voxel representations avoid triangle overdraw because ray traversal stops at the first surface intersection in front-to-back order.
+
+In 2012, Reichl et al.\ introduced a compact sample-based brick format for hybrid surface rendering~\cite{reichl2012hybrid}.
+Each voxel brick stores a 2D primary grid along one chosen axis and puts multi-voxel columns into a compact run-length encoded (RLE) indirection buffer.
+Their system targeted a GeForce GTX 680 GPU and walked a sparse octree in software.
+
+Since 2012, GPU hardware changed in a major way.
+Current GPUs contain dedicated ray tracing units (RT cores) that traverse bounding volume hierarchies (BVHs) and test axis-aligned bounding boxes (AABBs) in hardware~\cite{khronos2020vulkanrt}.
+Modern GPUs also support Shader Execution Reordering (SER), which regroups divergent threads at run time~\cite{nvidia2022ser}.
+This thesis tests whether the 2012 brick format still pays off on modern RT hardware and how the optimal traversal split shifts.
+
+\section{Problem Statement and Research Questions}
+\label{sec:research-questions}
+
+The central question of this thesis is simple: how fast does the 2012 voxel brick format run on a current RT GPU under hardware BVH traversal compared to custom software search structures?
+To isolate the search structure, every tracer in our test bench receives identical camera rays, calls identical brick intersection code, and reports identical hits.
+
+We break the central question into six concrete research questions:
+
+\begin{enumerate}
+  \item \code{RQ1} (Search structure): How does GPU hardware BVH traversal compare in speed, build time, and memory against a software uniform grid, a sparse octree, and a software BVH?
+  \item \code{RQ2} (Hardware execution model): How do inline Vulkan ray queries compare against a multi-stage ray tracing pipeline with and without NVIDIA SER?
+  \item \code{RQ3} (Bit layout and baseline): How do our \code{inline} and \code{split} bit layouts compare in memory and speed against an uncompressed 1-bit-per-voxel \code{bitmask} baseline?
+  \item \code{RQ4} (Intra-brick skipping): When does the 2D min/max height mipmap speed up tracing, and why does it slow down close views?
+  \item \code{RQ5} (Brick size versus leaf size): Can splitting $32^3$ bricks into smaller sub-brick leaf boxes give BVH tracers small-brick speed while keeping large-brick compression?
+  \item \code{RQ6} (Warp coherence): How much does switching ray order from scanline \code{rows} to $8 \times 4$ \code{tiles} improve speed without changing work per ray?
+\end{enumerate}
+
+\section{Scope and Contributions}
+\label{sec:contributions}
+
+This study focuses on static, in-core voxel models rendered with Vulkan and Slang on one NVIDIA GeForce RTX 4070 Laptop GPU.
+Reichl et al.\ did not specify exact bit widths for their brick format~\cite{reichl2012hybrid}.
+Every bit layout in this thesis is our own design, and we never credit the 2012 paper for those bit widths.
+\todo{Confirm with your supervisor whether secondary rays, additional models (Dragon or David), or level-of-detail switching enter final scope.}
+
+This thesis makes four concrete contributions:
+
+\begin{enumerate}
+  \item Two concrete bit layouts (\code{brick2012\_inline} and \code{brick2012\_split}) with optional 2D min/max mipmaps, sub-brick leaf boxes, and a \code{bitmask} reference encoding.
+  \item A modular Vulkan and Slang test bench that isolates eight tracers behind one interface and proves correctness with automated tests.
+  \item A reproducible benchmark evaluation that measures raw trace times beside a \code{null} memory-traffic floor and diagnoses bottlenecks with per-ray GPU work counters.
+  \item An interactive diagnostic window with 13 heatmap views, structure cuts, and a single-ray GPU inspector.
+\end{enumerate}
+
+\section{Thesis Organization}
+\label{sec:organization}
+
+\Cref{ch:background} reviews sparse voxel structures, the 2012 brick format, spatial traversal algorithms, and modern GPU ray tracing hardware.
+\Cref{ch:representation} specifies our voxelization pipeline, concrete bit layouts, intra-brick traversal, sub-brick leaf boxes, and the \code{bitmask} baseline.
+\Cref{ch:testbed} describes the test bench architecture, all eight tracers, automated correctness proofs, and the benchmark protocol.
+\Cref{ch:evaluation} presents memory and performance results across all six research questions.
+\Cref{ch:discussion} synthesizes the architectural shift from 2012 to modern RT GPUs and states threats to validity.
+\Cref{ch:conclusion} summarizes answers to \code{RQ1} through \code{RQ6} and outlines future work.

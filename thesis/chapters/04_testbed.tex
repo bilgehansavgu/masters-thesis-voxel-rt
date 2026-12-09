@@ -1,0 +1,116 @@
+\chapter{Traversal Architectures and Experimental Test Bench}
+\label{ch:testbed}
+
+This chapter explains the software architecture of the test bench, the eight implemented tracers, the automated correctness proofs, and the measurement protocol.
+Every rule follows \code{Renderer/ARCHITECTURE.md} and \code{Renderer/README.md}.
+
+\section{Controlled Architecture: Hold Constant, Change One}
+\label{sec:tb-architecture}
+
+A fair comparison between search structures requires strict isolation.
+Every tracer in our C++20, Vulkan, and Slang test bench obeys one rule: hold everything constant except the search structure around the bricks.
+All tracers receive the same flat ray buffer (\code{gRays}, 32 bytes per ray) and write the same flat hit buffer (\code{gHits}, 16 bytes per hit).
+All tracers intersect bricks through one compile-time shader module, \code{import primitive;}.
+
+Code follows a one-way dependency flow across three layers:
+
+\begin{enumerate}
+  \item Data layer (\code{core}, \code{mesh}, \code{voxel}, \code{encoding}, \code{encodings}, \code{shared}): CPU-only data structures and shared C++/Slang headers with zero Vulkan dependencies.
+  \item Work layer (\code{gpu}, \code{tracing}, \code{tracers}, \code{workloads}, \code{resolve}, \code{metrics}): GPU execution, ray generation, traversal, hit shading, and measurement sinks.
+  \item View layer (\code{app} window, control panel, structure overlay, ray inspector): Reads plain data results and never owns GPU truth.
+\end{enumerate}
+
+Every tracer shader compiles once per primitive kind at build time so no runtime branch selects the encoding inside the traversal loop.
+Descriptor Set 0 fixes exact binding ports across all tracers (\code{Bindings.h}).
+Slots 0 and 1 hold \code{gRays} and \code{gHits}, slots 2 to 6 belong to the active tracer, and slot 8 holds \code{gPrimitiveBounds}.
+Slots 9 to 15 hold opaque encoding buffers, while slots 7 and 16 hold \code{gRayWork} and \code{gRayLog} in counting runs.
+The unified \code{FramePipeline} executes three timed stages in order: ray generation (\code{camera\_rays.slang}), ray traversal (\code{ITracer::trace}), and hit shading (\code{shade.slang}).
+Headless benchmarks run the exact same ray generation and trace stages as the interactive window and skip shading.
+
+\section{Software Search Structures}
+\label{sec:tb-software}
+
+All three software tracers run as Vulkan compute shaders launched through \code{TraceKernels}.
+We build each structure on the CPU from \code{Scene::primitiveBounds} and upload compact read-only buffers to VRAM.
+
+\subsection{Uniform Grid}
+
+The \code{software\_grid} tracer builds a single-level dense 3D uniform grid stored in Compressed Sparse Row (CSR) format (\code{UniformGrid.cpp}).
+Each grid cell matches one brick in \code{GridFrame}.
+The shader (\code{trace\_software\_grid.slang}) walks non-empty cells along the ray with 3D DDA~\cite{amanatides1987dda} and tests every primitive listed in each visited cell.
+Because dense grids allocate every empty cell, the grid refuses scenes whose cell count exceeds the memory limit (for example, $600 \times 1024 \times 344$ cells on Lucy 8192 at brick size $8^3$).
+
+\subsection{Sparse Octree}
+
+The \code{software\_octree} tracer sorts occupied brick-grid cells by 3D Morton code and constructs a tile-indexed Sparse Voxel Octree (\code{Octree.cpp}).
+Every interior node points to a contiguous 8-word (32-byte) child tile.
+Instead of restarting from the root after every brick as in stackless octree walks, \code{trace\_software\_octree.slang} keeps a 10-level tile cache in registers.
+When the ray steps to a neighbor cell, the shader computes the lowest common ancestor (LCA) depth with \code{firstbithigh} on the XOR of integer coordinates.
+The walk then jumps directly to that cached level.
+
+\subsection{Software BVH}
+
+The \code{software\_bvh} tracer builds a top-down binary BVH on the CPU using 16-bin Surface Area Heuristic (SAH) splits~\cite{wald2007binned} with one primitive per leaf (\code{Bvh.cpp}).
+Each node occupies exactly 32 bytes so two nodes fit in one 64-byte GPU cache line.
+The compute shader (\code{trace\_software\_bvh.slang}) walks the tree with a small register stack and pushes the farther child first.
+On each pop, it skips any node whose entry distance exceeds \code{tMax}.
+
+\section{Hardware Ray Tracing and SER Variants}
+\label{sec:tb-hardware}
+
+All four hardware tracers walk the exact same GPU acceleration structure owned by \code{BoxBvh}.
+\code{BoxBvh} uploads \code{Scene::primitiveBounds} directly as \code{VK\_GEOMETRY\_TYPE\_AABBS\_KHR}, builds a Bottom-Level Acceleration Structure (BLAS) with \code{PREFER\_FAST\_TRACE}, and wraps it in a single-instance Top-Level Acceleration Structure (TLAS).
+
+\begin{enumerate}
+  \item \code{hardware} (\code{trace\_hardware.slang}): A compute shader invokes an inline \code{RayQuery}. When the RT core reports a candidate AABB, the shader calls \code{intersectPrimitive()} and commits closer hits with \code{CommitProceduralPrimitiveHit}.
+  \item \code{hardware\_pipeline} (\code{trace\_pipeline.slang}): A Vulkan ray tracing pipeline (\code{vkCmdTraceRaysKHR}) runs \code{intersectPrimitive()} inside a procedural intersection shader and records the winning hit in a closest-hit shader. This structure mirrors the OptiX pipeline model~\cite{parker2010optix}.
+  \item \code{hardware\_pipeline\_reorder\_hit} (\code{trace\_pipeline\_reorder.slang}): A scientific control that invokes \code{HitObject} tracing and calls NVIDIA SER (\code{ReorderThread}) after traversal finishes, right before hit shading.
+  \item \code{hardware\_pipeline\_reorder\_box} (\code{trace\_pipeline\_reorder.slang}): A front-to-back box loop finds the nearest box and calls \code{ReorderThread} with the hit box ID (\code{kHintBits = 16}). Warps then regroup on the same brick and run \code{intersectPrimitive()}. This variant is exact only when primitive boxes do not overlap.
+\end{enumerate}
+
+\section{Ray Ordering and the Null Memory Baseline}
+\label{sec:tb-null}
+
+The ray generator (\code{camera\_rays.slang}) maps each pixel $(x, y)$ to a 1D ray index using \code{THESIS\_RAY\_INDEX} in \code{RayOrder.h}.
+In \code{rows} mode, 32 consecutive lanes form a $32 \times 1$ horizontal scanline strip.
+In \code{tiles} mode, 32 consecutive lanes form a compact $8 \times 4$ screen tile that matches one NVIDIA warp.
+Every tracer sees only the flat 1D array, so ray order changes warp coherence without changing a single ray or hit.
+
+Because every tracer reads a 32-byte \code{Ray} and writes a 16-byte \code{Hit} through global VRAM (48 bytes per pixel), camera-ray frames spend significant time on memory traffic.
+The \code{null} tracer (\code{trace\_null.slang}) reads every ray, writes a miss, and runs no search.
+We report raw trace time for every tracer and display \code{null} beside it as a memory-traffic floor.
+Because the GPU overlaps memory traffic with traversal, the difference above \code{null} is only a rough hint.
+We never divide two times minus \code{null} to claim a speedup ratio.
+
+\section{Correctness Proofs and Diagnostic Instrumentation}
+\label{sec:tb-proofs}
+
+Every code change must pass the automated Catch2 test suite (\code{ctest --preset release}) with Vulkan validation layers enabled:
+
+\begin{itemize}
+  \item Encoding round-trip (\code{TestEncodings}): Decoding every encoded scene returns the exact input voxels.
+  \item CPU reference (\code{TestBrickTracing}): Every tracer matches hand-computed hits and an independent double-precision CPU voxel-cube ray tracer.
+  \item Cross-tracer agreement (\code{TestAgreement}): All tracers agree on identical rays within \code{HitComparison.h} tolerances ($10^{-4}$ relative distance tolerance and at most $10^{-4}$ disagreeing rays on grazing edges).
+  \item Shader layout checks (\code{TestShaderLayouts}): Every shared C++ and Slang struct matches field by field.
+  \item Architecture and format checks (\code{architecture\_check}, \code{format\_check}): Static scripts make sure that every header has a side tag, plugins stay isolated, and formatting matches \code{.clang-format}.
+\end{itemize}
+
+Every tracer shader compiles in two variants.
+The timed variant strips all counter code (\code{WorkCounter} compiles to an empty struct).
+The counting variant (\code{.counting.spv}, compiled with \code{THESIS\_COUNT\_WORK}) records per-ray structure steps, primitive tests, mipmap reads, mipmap skips, cells, runs, hit cell kind, and warp clock cycles (omitted on RT pipelines where threads can migrate across SMs).
+The counting variant also logs up to 4,095 traversal events for one chosen pixel into a 128 KiB buffer (\code{RayLog.h}) for the interactive ray inspector.
+
+\section{Measurement Protocol}
+\label{sec:tb-protocol}
+
+Every number in \Cref{ch:evaluation} comes from saved JSON files produced by \code{thesis\_renderer.exe --benchmark} and orchestrated by \code{scripts/run\_benchmarks.py}.
+Our protocol enforces six rules:
+
+\begin{enumerate}
+  \item Run on the plugged-in RTX 4070 Laptop GPU with validation layers disabled and no other GPU workloads active.
+  \item Warm up each shader for at least 10 seconds until the GPU clock stabilizes and three consecutive orbit medians agree within 2\% (at most 30 seconds). This rule avoids the 5-second cold-shader driver slowdown observed on new kernels.
+  \item Execute multiple full camera-orbit repeats and report the median of repeat medians using \code{gpu::GpuTimer}.
+  \item Record GPU model, driver version, clocks after every repeat, temperature, and power draw in every JSON file. Also record charger state, power plan, build mode, and git commit hash.
+  \item Reject any run whose repeat spread exceeds 3\% and automatically run that tracer again (up to three attempts).
+  \item Run the counting variant separately on eight orbit views after timed repeats finish so diagnostic counters never touch timed numbers.
+\end{enumerate}

@@ -1,0 +1,74 @@
+\chapter{Background and Related Work}
+\label{ch:background}
+
+This chapter introduces the voxel representations, spatial search structures, and GPU ray tracing concepts that underpin this thesis.
+Each section closes by tying the prior work directly to our experimental design.
+
+\section{Sparse Voxel Representations}
+\label{sec:bg-voxels}
+
+A voxel (a single 3D volume cell) represents surface geometry on a regular discrete grid.
+Dense 3D grids waste memory on empty space because surfaces occupy a 2D manifold inside a 3D volume.
+As a result, real-time voxel renderers store only occupied regions using hierarchical or brick-based structures.
+
+Gobbetti and Marton introduced Far Voxels, which replace distant polygon clusters with precomputed voxel primitives~\cite{gobbetti2005farvoxels}.
+Crassin et al.\ introduced GigaVoxels, which combine a sparse octree with small dense voxel bricks streamed on demand~\cite{crassin2009gigavoxels}.
+Laine and Karras showed that compact Efficient Sparse Voxel Octrees (ESVOs) can store single-voxel leaves and surface normals in tight GPU memory~\cite{laine2010esvo}.
+K{\"a}mpe et al.\ later merged identical octree subtrees into Sparse Voxel Directed Acyclic Graphs (SVDAGs) to shrink geometry memory further~\cite{kampe2013svdag}.
+
+In this thesis, we focus on dense surface bricks rather than pointer-per-voxel trees.
+We keep a raw 1-bit-per-voxel \code{bitmask} brick format as a simple baseline so every compression claim rests on a real measured reference.
+\todo{Add the recent Eurographics voxel papers recommended by your supervisor here.}
+
+\section{The 2012 Sample-Based Surface Format}
+\label{sec:bg-reichl}
+
+Reichl et al.\ proposed a hybrid pipeline that combines rasterization and GPU ray-casting in every frame~\cite{reichl2012hybrid}.
+Their data structure builds on the Orthogonal Fragment Buffer (OFB), which samples a mesh along three orthogonal directions~\cite{buerger2009ofb}.
+Storing all three depth stacks uses too much memory.
+As a result, Reichl et al.\ project every $N^3$ brick onto one 2D sampling plane called the primary grid.
+
+The encoder selects the primary axis closest to the average surface normal inside the brick.
+If a column in the primary grid holds one voxel, the cell stores that height value directly like a height field.
+If a column holds multiple voxels, the cell stores a pointer into a 1D indirection buffer that packs consecutive voxels as run-length encoded (RLE) spans.
+To skip empty columns inside a brick, Reichl et al.\ add a 2D min/max height mipmap pyramid~\cite{oh2006pyramidal,tevs2008maxmip}.
+
+Reichl et al.\ used brick size $32^3$, traversed a sparse octree on a GTX 680 GPU, and reported memory for Lucy at $8\text{K}^3$ resolution~\cite{reichl2012hybrid}.
+Their paper left exact bit packing unspecified and predated hardware ray tracing units.
+This thesis fills both gaps by defining concrete bit layouts and testing the format against hardware BVHs.
+
+\section{Spatial Search Structures for Ray Tracing}
+\label{sec:bg-search}
+
+Ray tracing needs an outer acceleration structure to skip empty space between voxel bricks.
+Three classical structures represent the main trade-offs in memory, build cost, and traversal behavior.
+
+A uniform grid partitions space into equal cells and steps from cell to cell with 3D Digital Differential Analyzer (3D DDA) arithmetic~\cite{amanatides1987dda}.
+Lookup takes constant time, but memory grows as $O(N^3)$ because empty cells still consume space.
+
+A sparse octree recursively divides non-empty cubes into eight children, which avoids storing large empty regions~\cite{laine2010esvo}.
+Stackless or small-stack GPU octree walks stay compact in memory and match axis-aligned voxel bricks well.
+
+A Bounding Volume Hierarchy (BVH) wraps primitives in nested axis-aligned bounding boxes (AABBs).
+Binned Surface Area Heuristic (SAH) builders produce high-quality binary trees that minimize expected intersection cost~\cite{wald2007binned}.
+Aila and Laine showed that GPU BVH traversal depends strongly on warp coherence and memory latency~\cite{aila2009understanding}.
+
+We implement all three software structures in our test bench so we can measure hardware BVHs against strong software baselines.
+
+\section{GPU Ray Tracing Hardware and Execution Models}
+\label{sec:bg-hwrt}
+
+NVIDIA GPUs execute threads in lockstep groups of 32 lanes called warps.
+A warp shares one instruction stream and stays active until its slowest lane finishes.
+When neighboring rays follow different tree branches or hit different bricks, warp divergence reduces active lane utilization and scatters memory reads.
+
+Vulkan exposes hardware ray tracing through two distinct APIs~\cite{khronos2020vulkanrt}.
+Inline ray queries (\code{VK\_KHR\_ray\_query}) run inside a regular compute shader loop.
+The shader keeps full control over registers, loops, and thread-to-pixel mapping.
+
+Ray tracing pipelines (\code{VK\_KHR\_ray\_tracing\_pipeline}) split work across ray-generation, intersection, closest-hit, and miss shaders.
+This stage model matches OptiX~\cite{parker2010optix}.
+On supported NVIDIA GPUs, Shader Execution Reordering (\code{VK\_NV\_ray\_tracing\_invocation\_reorder}) accepts a coherence hint from the ray-generation shader~\cite{nvidia2022ser}.
+Hardware then repacks threads into more uniform warps.
+Our test bench implements both APIs and two SER strategies on top of the exact same hardware BVH.
+\todo{Expand this section with a short discussion of hardware BVH compression and RT core scheduling.}

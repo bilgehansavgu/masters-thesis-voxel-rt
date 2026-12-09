@@ -1,5 +1,6 @@
 thesis_add_library(voxel
     SOURCES
+        CvoxImport.cpp
         MeshImport.cpp
         OctNormal.cpp
         Rebrick.cpp
@@ -10,4 +11,5 @@ thesis_add_library(voxel
         thesis::mesh
         glm::glm
     PRIVATE_DEPS
-        nlohmann_json::nlohmann_json)
+        nlohmann_json::nlohmann_json
+        miniz::miniz)

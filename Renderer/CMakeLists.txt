@@ -37,6 +37,7 @@ find_package(tinyobjloader CONFIG REQUIRED)
 find_path(CGLTF_INCLUDE_DIR cgltf.h REQUIRED)
 find_package(nfd CONFIG REQUIRED)
 find_package(Stb REQUIRED)
+find_package(miniz CONFIG REQUIRED)
 
 enable_testing()
 include(ThesisFormat)

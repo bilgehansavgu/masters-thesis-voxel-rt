@@ -2,6 +2,8 @@
 //
 //   thesis_model voxelize --mesh lucy.ply --resolution 2048 --output lucy-2048.voxels
 //       Reads a triangle mesh and writes a voxel file.
+//   thesis_model cvox --file oasis.cvox --output oasis.voxels
+//       Reads a voxel scene of the NAADF engine (.cvox) and writes a voxel file.
 //   thesis_model report --model lucy-2048.voxels
 //       Encodes the voxel file with every encoding, decodes it again and compares the result
 //       with the input voxel by voxel. Prints the size of every buffer and writes all numbers
@@ -9,6 +11,7 @@
 
 #include "thesis/encodings/BuiltInEncodings.h"
 #include "thesis/metrics/SystemInfo.h"
+#include "thesis/voxel/CvoxImport.h"
 #include "thesis/voxel/MeshImport.h"
 #include "thesis/voxel/VoxelFile.h"
 
@@ -75,6 +78,21 @@ int runVoxelize(const std::filesystem::path& meshPath, const voxel::MeshImportOp
     if (voxelized.degenerateTriangles > 0) {
         std::printf("Note:  %llu triangles have no area and were skipped\n", count(voxelized.degenerateTriangles));
     }
+    std::printf("Wrote: %s (%.1f MiB)\n", report.output.string().c_str(), mebibytes(report.fileBytes));
+    return 0;
+}
+
+int runCvox(const std::filesystem::path& cvoxPath, const voxel::CvoxImportOptions& options)
+{
+    const voxel::CvoxImportReport report = voxel::importCvox(cvoxPath, options);
+    std::printf("Scene: %s, %u x %u x %u voxels, %u types (read in %.1f s)\n", cvoxPath.filename().string().c_str(),
+                report.sceneSize.x, report.sceneSize.y, report.sceneSize.z, report.types, report.readSeconds);
+    std::printf("Grid:  %u x %u x %u voxels, bricks of %u, voxel size %g\n", report.grid.size.x, report.grid.size.y,
+                report.grid.size.z, report.grid.brickSize, static_cast<double>(report.grid.voxelSize));
+    std::printf("Data:  %llu filled voxels in %llu bricks (converted in %.1f s)\n", count(report.voxels),
+                count(report.bricks), report.convertSeconds);
+    std::printf("Note:  %llu voxels have no empty neighbour direction and got the normal +y\n",
+                count(report.voxelsWithoutNormal));
     std::printf("Wrote: %s (%.1f MiB)\n", report.output.string().c_str(), mebibytes(report.fileBytes));
     return 0;
 }
@@ -198,6 +216,14 @@ int main(int argc, char** argv)
     std::string upAxis = std::string(voxel::upAxisName(importOptions.upAxis));
     voxelize->add_option("--up-axis", upAxis, "The axis of the mesh that points up: y (default) or z, as in Lucy");
 
+    std::filesystem::path cvoxPath;
+    voxel::CvoxImportOptions cvoxOptions;
+    CLI::App* cvox =
+        cli.add_subcommand("cvox", "Read a voxel scene of the NAADF engine (.cvox) and write a voxel file");
+    cvox->add_option("--file", cvoxPath, "The .cvox file")->required()->check(CLI::ExistingFile);
+    cvox->add_option("--brick-size", cvoxOptions.brickSize, "Voxels along one side of a brick: 8, 16 or 32");
+    cvox->add_option("--output", cvoxOptions.output, "The voxel file to write (default: next to the .cvox file)");
+
     std::filesystem::path modelPath;
     std::vector<std::string> encodings;
     std::filesystem::path reportDirectory = "results";
@@ -213,6 +239,9 @@ int main(int argc, char** argv)
             voxelizeOptions.rule = voxel::ruleFromName(ruleName);
             importOptions.upAxis = voxel::upAxisFromName(upAxis);
             return runVoxelize(meshPath, importOptions);
+        }
+        if (*cvox) {
+            return runCvox(cvoxPath, cvoxOptions);
         }
         return runReport(modelPath, encodings, reportDirectory);
     } catch (const std::exception& error) {
